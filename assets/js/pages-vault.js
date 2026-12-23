@@ -248,7 +248,9 @@ TTS.pages.review = function renderReview() {
   let tab = App.local.queueTab;
   if (!tabsDef.some(t => t.v === tab)) tab = 'pending';
 
-  const baseList = tab === 'all' ? allEntries.slice() : allEntries.filter(w => w.status === tab);
+  const isPendingTab = tab === 'pending';
+  /* To approve reads every pending win, not just the filtered view. */
+  const baseList = isPendingTab ? pending.slice() : tab === 'all' ? allEntries.slice() : allEntries.filter(w => w.status === tab);
   const q = App.local.queueSearch.trim().toLowerCase();
   const emps = empIndex();
   const searched = baseList.filter(w => {
@@ -258,7 +260,6 @@ TTS.pages.review = function renderReview() {
     const hay = `${e ? e.name + ' ' + e.role + ' shift ' + e.shift : ''} ${w.note} ${w.id} ${c ? c.name + ' ' + c.short : ''} ${w.status} ${w.source === 'qr' ? 'qr' : ''} ${w.date}`.toLowerCase();
     return hay.includes(q);
   });
-  const isPendingTab = tab === 'pending';
   const sorted = isPendingTab
     ? searched.slice().sort(sortWinsNewest)
     : tab === 'all' ? searched.slice().sort(sortWinsNewest)
