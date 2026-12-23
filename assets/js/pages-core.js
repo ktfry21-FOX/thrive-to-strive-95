@@ -293,7 +293,7 @@ TTS.pages.command = function renderCommand() {
     </div>
     <footer class="page-foot">
       <span>${brandMark(22)} Thrive To Strive 95 · Building 1195</span>
-      <span>Season 2026 · Saved in this browser · <a href="data.html">OneDrive backup</a> · <a href="data.html#supabase">Supabase sync</a></span>
+      <span>Season 2026 · Saved in this browser · <a href="data.html#supabase">Supabase sync</a> · <a href="data.html">Data Vault</a></span>
     </footer>
   </div>`;
 };

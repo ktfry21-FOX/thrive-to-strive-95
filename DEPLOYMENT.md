@@ -45,7 +45,7 @@ window.TTS95_CONFIG = {
 Notes:
 - The anon key is a public client key. It is safe to commit with the RLS policies above. **Never** use the `service_role` key in frontend code.
 - These policies allow anyone with the site URL to read and change the shared tracker, which fits a shared floor scoreboard. For private data, add Supabase Auth and restrict the policies to signed-in users.
-- Local saves and OneDrive backup work without Supabase. Auto-push waits about 1.5 seconds after each change; turn it off in Data Vault if you prefer manual pushes.
+- Local saves and JSON backup work without Supabase. Auto-push waits about 1.5 seconds after each change; turn it off in Data Vault if you prefer manual pushes.
 
 ## 4. Install on a phone or computer
 

@@ -1,36 +1,10 @@
-/* THRIVE TO STRIVE 95 — Data Vault (OneDrive backup, export/import, targets) and Field Guide */
-
-function cloudView() {
-  const c = Cloud.info();
-  const s = Store.state;
-  const tone = c.status === 'connected' ? 'connected' : c.status === 'saving' ? 'saving' : c.status === 'needs-permission' ? 'warn' : c.status === 'error' ? 'error' : 'local';
-  let title = 'Not connected yet', detail = 'Your data is saved in this browser. Connect a folder to add an automatic OneDrive copy.';
-  if (c.status === 'connected') {
-    title = `Connected to ${c.folderName || 'selected folder'}`;
-    detail = `${c.lastSavedAt ? 'Last written ' + fmtDateTime(c.lastSavedAt) : 'Ready to write the first backup'} · Auto-save ${s.settings.autoBackup ? 'on' : 'off'}`;
-  } else if (c.status === 'saving') {
-    title = `Saving to ${c.folderName || 'folder'}…`;
-    detail = 'Writing TTS95-Data.json into your folder.';
-  } else if (c.status === 'needs-permission') {
-    title = 'Reconnect needed';
-    detail = 'The browser needs folder permission again after a restart. Click Save now and allow access.';
-  } else if (c.status === 'error') {
-    title = 'Backup needs attention';
-    detail = c.message || 'The last folder write did not finish. Click Save now to try again.';
-  } else if (c.status === 'unsupported') {
-    title = 'Folder backup needs Chrome or Edge';
-    detail = 'This browser can still save a backup file. Download it and keep the file in OneDrive.';
-  }
-  return { c, tone, title, detail };
-}
+/* THRIVE TO STRIVE 95 — Data Vault (backup, export/import, Supabase sync, targets) and Field Guide */
 
 /* ============================================================
    DATA VAULT PAGE
    ============================================================ */
 TTS.pages.data = function renderData() {
   const s = Store.state;
-  const cv = cloudView();
-  const c = cv.c;
   const cs = CloudSync.info();
   const csTone = !cs.configured ? 'warn' : cs.status === 'synced' ? 'connected' : cs.status === 'error' ? 'error' : (cs.status === 'saving' || cs.status === 'loading') ? 'saving' : 'local';
   const csToneColor = cs.status === 'error' ? '#ff8a93' : !cs.configured ? '#ff9a2e' : cs.status === 'synced' ? '#dbe7f5' : '#22e4ff';
@@ -53,13 +27,12 @@ TTS.pages.data = function renderData() {
   const rejected = s.wins.filter(w => w.status === 'rejected');
   let sizeKb = 0;
   try { sizeKb = Math.max(1, Math.round(new Blob([JSON.stringify(s)]).size / 1024)); } catch (e) { sizeKb = 0; }
-  const latestSnapshotName = `TTS95-${TODAY_ISO}.json`;
 
   const hero = pageHero({
     eyebrow: 'SYSTEM // DATA VAULT',
     tone: 'cyan',
     title: 'Data Vault &amp; Cloud Sync',
-    desc: 'Every change saves to this browser right away. Add a OneDrive folder backup, optional Supabase cloud sync for every device, JSON/CSV export, and import. No sign-in is needed for local use.',
+    desc: 'Every change saves to this browser right away. Add optional Supabase cloud sync for every device, plus JSON/CSV export and import. No sign-in is needed for local use.',
     actions: `<button type="button" class="btn btn--ghost" data-action="download-json">${icon('download')}<span>Download backup</span></button><a class="btn btn--gold" href="guide.html#cloud">${icon('bookOpen')}<span>How sync works</span></a>`
   });
 
@@ -68,16 +41,6 @@ TTS.pages.data = function renderData() {
       <span class="status-card__ico">${icon('hardDrive')}</span>
       <div class="status-card__body"><span class="section-kicker">LOCAL SAVE</span><strong>Saved in this browser</strong><small>Updated ${timeAgo(s.meta.updatedAt)} · ${sizeKb ? 'about ' + sizeKb + ' KB' : 'local data'}</small></div>
       <span class="status-card__ok">${icon('checkCircle')}Active</span>
-    </article>
-    <article class="panel status-card" style="--c:${c.status === 'connected' ? '#dbe7f5' : '#22e4ff'};--c-rgb:${c.status === 'connected' ? '219,231,245' : '34,228,255'}">
-      <span class="status-card__ico">${icon(c.status === 'connected' ? 'cloudCheck' : 'cloud')}</span>
-      <div class="status-card__body"><span class="section-kicker">ONEDRIVE FOLDER</span><strong>${c.connected ? esc(c.folderName || 'Folder connected') : cv.title}</strong><small>${c.connected ? 'Folder backup ' + (s.settings.autoBackup ? 'with auto-save' : 'manual only') : 'Connect a folder below to begin'}</small></div>
-      <span class="status-card__ok ${c.connected ? '' : 'is-muted'}">${icon(c.connected ? 'checkCircle' : 'info')}${c.connected ? 'Connected' : 'Not set'}</span>
-    </article>
-    <article class="panel status-card" style="--c:#ff7a2f;--c-rgb:255,122,47">
-      <span class="status-card__ico">${icon('save')}</span>
-      <div class="status-card__body"><span class="section-kicker">LAST FOLDER BACKUP</span><strong>${c.lastSavedAt ? timeAgo(c.lastSavedAt) : 'No backup yet'}</strong><small>${c.lastSavedAt ? fmtDateTime(c.lastSavedAt) : 'Connect a folder or download a backup file'}</small></div>
-      <span class="status-card__ok ${c.lastSavedAt ? '' : 'is-muted'}">${icon('fileText')}${c.lastSavedAt ? 'JSON written' : 'Waiting'}</span>
     </article>
     <article class="panel status-card" style="--c:#ff9a2e;--c-rgb:255,154,46">
       <span class="status-card__ico">${icon('layers')}</span>
@@ -89,69 +52,6 @@ TTS.pages.data = function renderData() {
       <div class="status-card__body"><span class="section-kicker">SUPABASE CLOUD</span><strong>${cs.configured ? (cs.status === 'error' ? 'Cloud sync needs attention' : cs.status === 'synced' ? 'Cloud copy synced' : 'Connected · ' + esc(cs.host || 'Supabase')) : 'Not configured yet'}</strong><small>${cs.configured ? (cs.lastPushedAt ? 'Last push ' + fmtDateTime(cs.lastPushedAt) : 'No push from this browser yet') : 'Add Supabase for multi-device sync'}</small></div>
       <span class="status-card__ok ${cs.configured && cs.status !== 'error' ? '' : 'is-muted'}">${icon(cs.configured ? 'checkCircle' : 'info')}${cs.configured ? (cs.status === 'error' ? 'Check setup' : 'Connected') : 'Optional'}</span>
     </article>
-  </section>`;
-
-  /* OneDrive panel */
-  const cloudActions = c.connected
-    ? `<button type="button" class="btn btn--gold" data-action="cloud-save">${icon('cloudUpload')}<span>Save now</span></button>
-       <button type="button" class="btn btn--ghost" data-action="cloud-snapshot">${icon('save')}<span>Create snapshot</span></button>
-       <button type="button" class="btn btn--ghost" data-action="cloud-load">${icon('rotateCcw')}<span>Load from OneDrive</span></button>
-       <button type="button" class="btn btn--danger-ghost" data-action="cloud-disconnect">${icon('x')}<span>Disconnect</span></button>`
-    : `<button type="button" class="btn btn--gold" data-action="cloud-connect" ${c.supported ? '' : 'disabled'}>${icon('folderOpen')}<span>Connect OneDrive folder</span></button>
-       <button type="button" class="btn btn--ghost" data-action="download-json">${icon('download')}<span>Download backup instead</span></button>`;
-
-  const cloudPanel = `<section class="panel cloud-panel" id="onedrive">
-    <div class="cloud-panel__grid">
-      <div class="cloud-panel__main">
-        <div class="cloud-head">
-          <span class="cloud-head__ico">${icon('cloudUpload')}</span>
-          <div><span class="section-kicker">ONEDRIVE-READY BACKUP</span><h2>Save every change to your OneDrive folder</h2></div>
-        </div>
-        <p class="cloud-desc">Choose a folder inside OneDrive. Thrive To Strive 95 writes <code>${esc(Cloud.MAIN_FILE)}</code> there after each change and adds a dated copy to <code>${esc(Cloud.BACKUP_DIR)}/</code> once a day. OneDrive syncs those files to your account automatically.</p>
-        <div class="cloud-status cloud-status--${cv.tone}">
-          <span class="cloud-status__dot"></span>
-          <div><strong>${esc(cv.title)}</strong><span>${esc(cv.detail)}</span></div>
-        </div>
-        ${!c.supported ? `<div class="callout callout--warn">${icon('info')}<div><strong>Folder backup works in Chrome and Edge on desktop.</strong><p>Your browser cannot open a folder directly. Use <strong>Download backup</strong>, then move the JSON file into OneDrive. You can still import it here on any browser.</p></div></div>` : ''}
-        ${c.status === 'needs-permission' ? `<div class="callout callout--warn">${icon('info')}<div><strong>Folder permission needs a refresh.</strong><p>Click <strong>Save now</strong> and allow access when the browser asks. This is a browser security step and takes one click.</p></div></div>` : ''}
-        ${c.status === 'error' && c.message ? `<div class="callout callout--error">${icon('alertTriangle')}<div><strong>Backup issue</strong><p>${esc(c.message)}</p></div></div>` : ''}
-        <div class="cloud-actions">${cloudActions}</div>
-        ${c.connected ? `<label class="switch-row">
-          <span class="switch"><input type="checkbox" data-cloud-auto ${s.settings.autoBackup ? 'checked' : ''}><i></i></span>
-          <span><strong>Auto-save changes to the folder</strong><small>Writes the main JSON file about one second after each change. Turn off to use manual Save now only.</small></span>
-        </label>` : ''}
-      </div>
-      <aside class="cloud-panel__side">
-        <div class="cloud-file-card">
-          <div class="cloud-file-card__head">
-            <span class="folder-chip">${icon('folder')}${esc(c.folderName || 'OneDrive folder')}</span>
-            ${c.connected ? `<span class="file-state file-state--ok">${icon('checkCircle')}Connected</span>` : `<span class="file-state">${icon('cloud')}Not connected</span>`}
-          </div>
-          <div class="file-row">
-            <span class="file-ico">${icon('fileText')}</span>
-            <div><strong>${esc(Cloud.MAIN_FILE)}</strong><small>${c.lastSavedAt ? 'Last written ' + fmtDateTime(c.lastSavedAt) : 'Live data mirror · auto-saved'}</small></div>
-          </div>
-          <div class="file-row file-row--sub">
-            <span class="file-ico">${icon('folder')}</span>
-            <div><strong>${esc(Cloud.BACKUP_DIR)}/</strong><small>Daily copy: ${esc(latestSnapshotName)}${c.lastSnapshotDate ? ' · last ' + fmtDate(c.lastSnapshotDate) : ''}</small></div>
-          </div>
-          <div class="file-row file-row--sub">
-            <span class="file-ico">${icon('save')}</span>
-            <div><strong>Manual snapshots</strong><small>TTS95-Snapshot-YYYYMMDD-HHMM.json</small></div>
-          </div>
-        </div>
-        <ol class="cloud-steps">
-          <li><span>1</span><div><strong>Choose your OneDrive folder</strong><small>In the folder picker, pick OneDrive or a folder inside it.</small></div></li>
-          <li><span>2</span><div><strong>Work as usual</strong><small>Every change writes the same JSON file in that folder.</small></div></li>
-          <li><span>3</span><div><strong>OneDrive syncs it</strong><small>On another device, connect the folder and use Load from OneDrive.</small></div></li>
-        </ol>
-        <div class="future-note">
-          ${icon('compass')}
-          <div><strong>Need sync without a folder?</strong><p>Use the Supabase panel below. Local saves, OneDrive backups, and imports all share the same version 3 JSON format, so every copy stays compatible.</p></div>
-        </div>
-      </aside>
-    </div>
-    <div class="cloud-privacy">${icon('lock')} Folder access stays in this browser. The OneDrive connection never sees your Microsoft account. Data goes only to a folder or cloud project you choose.</div>
   </section>`;
 
   /* Supabase cloud sync panel */
@@ -205,7 +105,7 @@ TTS.pages.data = function renderData() {
       <div class="backup-tile">
         <span class="backup-tile__ico" style="--c:#ffb31f;--c-rgb:255,179,31">${icon('download')}</span>
         <h3>Download JSON backup</h3>
-        <p>One file with every teammate, win, target, and activity entry. Move it into OneDrive, a USB drive, or a shared folder.</p>
+        <p>One file with every teammate, win, target, and activity entry. Keep it on a USB drive, a shared folder, or your own cloud storage.</p>
         <button type="button" class="btn btn--gold btn--sm" data-action="download-json">${icon('download')}<span>Download backup (.json)</span></button>
       </div>
       <div class="backup-tile">
@@ -265,14 +165,13 @@ TTS.pages.data = function renderData() {
   return `<div class="page page--data">
     ${hero}
     ${statusCards}
-    ${cloudPanel}
     ${supabasePanel}
     <div class="grid grid--12">
       <div class="col-7">${backupPanel}</div>
       <div class="col-5">${targetsPanel}</div>
     </div>
     ${activityPanel}
-    <footer class="page-foot"><span>${brandMark(22)} Thrive To Strive 95 · Data Vault</span><span>Format: versioned JSON (v3) · Local save + OneDrive folder + optional Supabase cloud.</span></footer>
+    <footer class="page-foot"><span>${brandMark(22)} Thrive To Strive 95 · Data Vault</span><span>Format: versioned JSON (v3) · Local save + optional Supabase cloud + JSON backup.</span></footer>
   </div>`;
 };
 
@@ -298,7 +197,7 @@ function csvEscape(v) {
 function downloadJSONBackup() {
   const data = Store.exportObject();
   downloadBlob(`TTS95-Backup-${TODAY_ISO}.json`, JSON.stringify(data, null, 2), 'application/json');
-  toast('Backup downloaded. Keep the file in OneDrive or upload it to Supabase Storage for safekeeping.', { type: 'success', icon: 'download' });
+  toast('Backup downloaded. Keep the JSON file somewhere safe.', { type: 'success', icon: 'download' });
 }
 function exportWinsCSV() {
   const emps = empIndex();
@@ -327,14 +226,12 @@ function importPreviewHTML(kind, data, sourceName) {
   const local = Store.state;
   const remotePts = sum(data.wins.filter(w => w.status === 'approved'), w => w.points);
   const localPts = sum(local.wins.filter(w => w.status === 'approved'), w => w.points);
-  const title = kind === 'cloud' ? 'Load from OneDrive?' : kind === 'supabase' ? 'Load from Supabase?' : 'Replace local data with this backup?';
-  const sourceLine = kind === 'cloud'
-    ? `This file was read from <strong>${esc(Cloud.info().folderName || 'your OneDrive folder')}/${esc(Cloud.MAIN_FILE)}</strong>.`
-    : kind === 'supabase'
-      ? `This is the newest cloud copy in <strong>${esc(CloudSync.info().table)}</strong>${CloudSync.info().host ? ' on ' + esc(CloudSync.info().host) : ''}.`
-      : `Selected file: <strong>${esc(sourceName || 'backup.json')}</strong>.`;
+  const title = kind === 'supabase' ? 'Load from Supabase?' : 'Replace local data with this backup?';
+  const sourceLine = kind === 'supabase'
+    ? `This is the newest cloud copy in <strong>${esc(CloudSync.info().table)}</strong>${CloudSync.info().host ? ' on ' + esc(CloudSync.info().host) : ''}.`
+    : `Selected file: <strong>${esc(sourceName || 'backup.json')}</strong>.`;
   return `<div class="modal-head">
-      <span class="modal-head__ico">${icon(kind === 'cloud' ? 'cloudUpload' : kind === 'supabase' ? 'database' : 'upload')}</span>
+      <span class="modal-head__ico">${icon(kind === 'supabase' ? 'database' : 'upload')}</span>
       <div class="modal-head__copy"><span class="eyebrow">RESTORE BACKUP</span><h2>${title}</h2><p>${sourceLine}</p></div>
       <button type="button" class="icon-btn modal-close" data-action="import-cancel" aria-label="Close dialog">${icon('x')}</button>
     </div>
@@ -355,11 +252,10 @@ function importPreviewHTML(kind, data, sourceName) {
         </div>
       </div>
       <div class="callout callout--warn">${icon('alertTriangle')}<div><strong>This replaces everything in this browser.</strong><p>Teammates, wins, targets, and activity will be replaced by the incoming backup. Download a backup first if you might need the current data.</p></div></div>
-      ${kind === 'file' && Cloud.info().connected ? `<p class="field__help">${icon('info')} After restoring, click <strong>Save now</strong> in the Data Vault to copy the restored data into your OneDrive folder.</p>` : ''}
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn--ghost" data-action="import-cancel">Cancel</button>
-      <button type="button" class="btn btn--gold" data-action="import-confirm">${icon('rotateCcw')}<span>${kind === 'cloud' ? 'Use OneDrive data' : kind === 'supabase' ? 'Use cloud data' : 'Replace local data'}</span></button>
+      <button type="button" class="btn btn--gold" data-action="import-confirm">${icon('rotateCcw')}<span>${kind === 'supabase' ? 'Use cloud data' : 'Replace local data'}</span></button>
     </div>`;
 }
 
@@ -373,7 +269,7 @@ function applyImportedData(entry) {
   const data = entry.data;
   Store.replaceAll(data, 'restore');
   Store.mutate(st => {
-    st.activity.unshift(makeActivity('backup', entry.kind === 'cloud' ? 'Data restored from OneDrive folder' : entry.kind === 'supabase' ? 'Data restored from Supabase' : `Data restored from backup file${entry.sourceName ? ': ' + entry.sourceName : ''}`));
+    st.activity.unshift(makeActivity('backup', entry.kind === 'supabase' ? 'Data restored from Supabase' : `Data restored from backup file${entry.sourceName ? ': ' + entry.sourceName : ''}`));
     st.activity = st.activity.slice(0, 240);
   }, 'restore');
   App.local.pendingImport = null;
@@ -387,16 +283,7 @@ function applyImportedData(entry) {
   renderPage({ preserve: false });
   window.scrollTo(0, 0);
   const msg = `Data restored · ${Store.state.employees.length} teammates, ${Store.state.wins.length} wins`;
-  const opts = { type: 'success', icon: 'cloudCheck', duration: 6500 };
-  if (Cloud.info().connected) {
-    opts.action = {
-      label: 'Save now', run: async () => {
-        try { await Cloud.saveNow(); toast('Restored data saved to your OneDrive folder.', { type: 'success', icon: 'cloudCheck' }); }
-        catch (err) { toast(err.message || 'Could not write to the folder.', { type: 'error', duration: 6000 }); }
-      }
-    };
-  }
-  toast(msg, opts);
+  toast(msg, { type: 'success', icon: 'cloudCheck', duration: 6500 });
 }
 
 function handleImportFile(input) {
@@ -470,65 +357,6 @@ Object.assign(TTS.actions, {
     }
   },
 
-  'cloud-connect': async () => {
-    if (!Cloud.SUPPORTED) {
-      toast('Folder backup needs Chrome or Edge on desktop. Use Download backup instead.', { type: 'info', icon: 'info', duration: 6000 });
-      return;
-    }
-    try {
-      const res = await Cloud.connect();
-      if (res && res.cancelled) { toast('Folder selection cancelled. Nothing changed.', { type: 'info', icon: 'info' }); return; }
-      if (res && res.ok) {
-        toast(`OneDrive folder connected · ${Cloud.info().folderName || 'folder'}`, { type: 'success', icon: 'cloudCheck', duration: 5500 });
-      }
-    } catch (err) {
-      toast(err && err.message ? err.message : 'Could not connect the folder.', { type: 'error', icon: 'alertTriangle', duration: 7000 });
-    }
-  },
-
-  'cloud-save': async () => {
-    try {
-      const res = await Cloud.saveNow();
-      if (res && res.cancelled) return;
-      if (res && res.ok) toast('Saved to OneDrive folder · ' + Cloud.MAIN_FILE, { type: 'success', icon: 'cloudCheck' });
-    } catch (err) {
-      toast(err && err.message ? err.message : 'Could not save to the folder.', { type: 'error', icon: 'alertTriangle', duration: 7000 });
-    }
-  },
-
-  'cloud-snapshot': async () => {
-    try {
-      const res = await Cloud.snapshot();
-      if (res && res.ok) toast('Snapshot saved inside the Backups folder in OneDrive.', { type: 'success', icon: 'save' });
-    } catch (err) {
-      toast(err && err.message ? err.message : 'Could not create a snapshot.', { type: 'error', icon: 'alertTriangle', duration: 7000 });
-    }
-  },
-
-  'cloud-load': async () => {
-    try {
-      const res = await Cloud.readFromFolder();
-      openImportConfirm('cloud', res.data, res.savedAt || '');
-    } catch (err) {
-      toast(err && err.message ? err.message : 'Could not read from the OneDrive folder.', { type: 'error', icon: 'alertTriangle', duration: 7000 });
-    }
-  },
-
-  'cloud-disconnect': () => {
-    Modal.open(confirmDialogHTML({
-      icon: 'cloud', eyebrow: 'ONEDRIVE FOLDER', title: 'Disconnect OneDrive folder?',
-      sub: 'Local data stays safe in this browser.',
-      body: `Auto-save to <strong>${esc(Cloud.info().folderName || 'your folder')}</strong> will stop. Files already written to OneDrive are not deleted. You can reconnect the folder at any time.`,
-      confirmAction: 'cloud-disconnect-confirm', confirmLabel: 'Disconnect folder', confirmIcon: 'x', danger: true
-    }), { size: 'md', label: 'Disconnect OneDrive folder' });
-  },
-  'cloud-disconnect-confirm': async () => {
-    await Cloud.disconnect();
-    Modal.close();
-    toast('OneDrive folder disconnected. Local saving continues.', { type: 'info', icon: 'hardDrive' });
-    renderPage({ preserve: true });
-  },
-
   'targets-reset': () => {
     CATEGORY_ORDER.forEach(id => {
       const input = document.querySelector(`#targetsForm [name="target_${id}"]`);
@@ -553,7 +381,7 @@ Object.assign(TTS.actions, {
     Modal.open(confirmDialogHTML({
       icon: 'refresh', eyebrow: 'RESET WORKSPACE', title: 'Reset to demo data?',
       sub: 'Start over with the original Building 1195 demo season.',
-      body: `This replaces every local teammate, win, target, and activity entry with the original demo dataset. <strong>This cannot be undone.</strong> If you connected a OneDrive folder, the reset data will be written there too. Download a backup first if you need your current records.`,
+      body: `This replaces every local teammate, win, target, and activity entry with the original demo dataset. <strong>This cannot be undone.</strong> Download a backup first if you need your current records.`,
       confirmAction: 'reset-demo-confirm', confirmLabel: 'Reset to demo data', confirmIcon: 'refresh', danger: true
     }), { size: 'md', label: 'Reset to demo data' });
   },
@@ -605,18 +433,8 @@ TTS.submitHandlers.push(form => {
   return true;
 });
 
-/* Cloud auto-save toggle + import file input */
+/* Supabase auto-push toggle + import file input */
 TTS.changeHandlers.push(target => {
-  if (target.matches && target.matches('[data-cloud-auto]')) {
-    const on = !!target.checked;
-    Store.mutate(s => {
-      s.settings.autoBackup = on;
-      s.activity.unshift(makeActivity('system', on ? 'OneDrive auto-save turned on' : 'OneDrive auto-save turned off'));
-      s.activity = s.activity.slice(0, 220);
-    });
-    renderPage({ preserve: true });
-    toast(on ? 'Auto-save on. Changes will write to your OneDrive folder.' : 'Auto-save off. Use Save now to write updates to OneDrive.', { type: 'info', icon: 'cloud' });
-  }
   if (target.matches && target.matches('[data-supabase-auto]')) {
     const on = !!target.checked;
     CloudSync.setAutoPush(on);
@@ -628,7 +446,7 @@ TTS.changeHandlers.push(target => {
   }
 });
 
-/* Re-render Data Vault when folder status changes (keeps buttons and status current) */
+/* Re-render Data Vault when Supabase status changes (keeps buttons and status current) */
 let cloudRerenderTimer = null;
 function scheduleVaultRerender() {
   if (document.body.dataset.page !== 'data') return;
@@ -638,7 +456,6 @@ function scheduleVaultRerender() {
     renderPage({ preserve: true });
   }, 80);
 }
-window.addEventListener('tts:cloud', scheduleVaultRerender);
 window.addEventListener('tts:supabase', scheduleVaultRerender);
 
 /* ============================================================
@@ -649,7 +466,7 @@ TTS.pages.guide = function renderGuide() {
     eyebrow: 'FIELD GUIDE // HOW THRIVE TO STRIVE 95 WORKS',
     tone: 'gold',
     title: 'Field Guide',
-    desc: 'How to record wins, verify them, understand the five scoring rules, and keep your tracker backed up in OneDrive or Supabase. Everything a shift lead needs in one place.',
+    desc: 'How to record wins, verify them, understand the five scoring rules, and keep your tracker backed up with Supabase cloud sync or a JSON file. Everything a shift lead needs in one place.',
     actions: `<button type="button" class="btn btn--gold" data-action="open-win">${icon('bolt')}<span>Record a Win</span></button><a class="btn btn--ghost" href="data.html">${icon('cloudUpload')}<span>Open Data Vault</span></a>`
   });
 
@@ -658,7 +475,7 @@ TTS.pages.guide = function renderGuide() {
     <a href="#scoring">${icon('target')}Scoring</a>
     <a href="#designations">${icon('users')}Shifts &amp; designations</a>
     <a href="#verification">${icon('shield')}Verification</a>
-    <a href="#backup">${icon('cloudUpload')}OneDrive backup</a>
+    <a href="#backup">${icon('download')}Backup &amp; restore</a>
     <a href="#cloud">${icon('database')}Supabase sync</a>
     <a href="#faq">${icon('info')}FAQ</a>
   </nav>`;
@@ -740,22 +557,22 @@ TTS.pages.guide = function renderGuide() {
   </section>`;
 
   const backup = `<section class="guide-section" id="backup">
-    ${sectionHead('KEEP IT SAFE', 'OneDrive Backup in Three Steps', `<span class="head-hint">${icon('cloudUpload')}Chrome or Edge on desktop</span>`)}
+    ${sectionHead('KEEP IT SAFE', 'Backups in Three Steps', `<span class="head-hint">${icon('download')}JSON file · works in every browser</span>`)}
     <div class="panel guide-backup">
       <div class="guide-backup__steps">
-        <div class="guide-backup-step"><span>1</span><div><h3>Open the Data Vault</h3><p>Go to <a href="data.html">Data Vault</a> and click <strong>Connect OneDrive folder</strong>. In the folder picker, select OneDrive, or a folder inside it, and allow access.</p></div></div>
-        <div class="guide-backup-step"><span>2</span><div><h3>Keep tracking wins</h3><p>Thrive To Strive 95 writes <code>TTS95-Data.json</code> into that folder after every change. Once a day it also writes a dated copy into <code>Backups/</code>. OneDrive syncs those files like any other document.</p></div></div>
-        <div class="guide-backup-step"><span>3</span><div><h3>Move between devices</h3><p>On another computer, connect the same OneDrive folder and click <strong>Load from OneDrive</strong>. You will see the incoming totals before confirming the load.</p></div></div>
+        <div class="guide-backup-step"><span>1</span><div><h3>Download a backup</h3><p>Open <a href="data.html">Data Vault</a> and click <strong>Download backup</strong>. The file <code>TTS95-Backup-YYYY-MM-DD.json</code> holds every teammate, win, target, and activity entry.</p></div></div>
+        <div class="guide-backup-step"><span>2</span><div><h3>Keep the file safe</h3><p>Store the JSON file on a USB drive, a shared folder, or your own cloud storage. Do this after big changes or at the end of each week. Excel users can also export the wins as a CSV file.</p></div></div>
+        <div class="guide-backup-step"><span>3</span><div><h3>Restore or move devices</h3><p>Open Data Vault → <strong>Import a backup</strong> and choose the file. You will see the incoming totals before anything replaces your local data.</p></div></div>
       </div>
       <div class="guide-backup__side">
         <div class="guide-backup-card">
-          <span class="section-kicker">FILES IN YOUR FOLDER</span>
-          <div><code>${esc(Cloud.MAIN_FILE)}</code><small>Live mirror of your tracker</small></div>
-          <div><code>${esc(Cloud.BACKUP_DIR)}/${esc(latestGuideSnapshot())}</code><small>Daily automatic snapshot</small></div>
-          <div><code>${esc(Cloud.BACKUP_DIR)}/TTS95-Snapshot-YYYYMMDD-HHMM.json</code><small>Manual snapshots</small></div>
+          <span class="section-kicker">WHAT IS IN A BACKUP</span>
+          <div><code>TTS95-Backup-YYYY-MM-DD.json</code><small>Full tracker snapshot</small></div>
+          <div><code>TTS95-Wins-YYYY-MM-DD.csv</code><small>Wins table for Excel</small></div>
+          <div><code>${esc(CloudSync.info().table)}</code><small>Cloud copy when Supabase is on</small></div>
         </div>
-        <div class="callout callout--info">${icon('info')}<div><strong>Using another browser or a locked-down computer?</strong><p>Use <strong>Download backup</strong> to save the JSON file, then drag it into OneDrive yourself. Import it on any device from the Data Vault.</p></div></div>
-        <div class="callout callout--gold">${icon('database')}<div><strong>Want sync without OneDrive?</strong><p>Add Supabase cloud sync in the next section. It stores the same version 3 JSON in a hosted Postgres table you own.</p></div></div>
+        <div class="callout callout--info">${icon('info')}<div><strong>Local saves need no backup to keep working.</strong><p>Every change saves in this browser right away. A JSON backup protects you if browser data is cleared or you switch computers.</p></div></div>
+        <div class="callout callout--gold">${icon('database')}<div><strong>Want automatic sync across devices?</strong><p>Add Supabase cloud sync in the next section. It stores the same version 3 JSON in a hosted Postgres table you own.</p></div></div>
       </div>
     </div>
   </section>`;
@@ -781,11 +598,11 @@ TTS.pages.guide = function renderGuide() {
   </section>`;
 
   const faqItems = [
-    ['Where is my data stored right now?', 'Every change saves in this browser’s local storage first. That is instant and works offline. If you connect a OneDrive folder, the same data is also written to TTS95-Data.json in that folder. If Supabase sync is configured, changes are also pushed to your Supabase project.'],
+    ['Where is my data stored right now?', 'Every change saves in this browser’s local storage first. That is instant and works offline. If Supabase sync is configured, changes are also pushed to your Supabase project. Downloaded JSON backups keep an extra copy that you control.'],
     ['What are the five scoring rules?', 'One overtime day = 10 points. One flow-to-work = 10 points. Each work order submitted = 5 points. Each completed maintenance order = 10 points. RedZone comments = 1 point each, so 100 comments = 100 points. Only verified entries count.'],
     ['How do I turn on Supabase sync?', 'Create a Supabase project, run supabase/schema.sql in its SQL Editor, and paste the Project URL and anon key into assets/js/config.js. Then open Data Vault → Supabase and click Push to Supabase. The app keeps saving locally while Supabase is off.'],
-    ['Does OneDrive sync without the app open?', 'OneDrive syncs the JSON file like any other file in your folder. New changes are written only while the app is open in your browser. To save changes made while the app was closed, open the app, reconnect the folder if asked, and click Save now.'],
-    ['How do I move the tracker to another computer?', 'Use Supabase: open Data Vault on the new computer and click Pull latest. With OneDrive, connect the same folder and click Load from OneDrive. With downloaded backups, import the JSON file instead.'],
+    ['How do I back up my data?', 'Open Data Vault and click Download backup. Keep the JSON file on a USB drive, a shared folder, or your own cloud storage. Import it on any device to restore. With Supabase on, every change is also pushed to the cloud automatically while the app is open.'],
+    ['How do I move the tracker to another computer?', 'Use Supabase: open Data Vault on the new computer and click Pull latest. Without Supabase, download a backup on the old computer and import the JSON file on the new one.'],
     ['Can I change teammates, shifts, or designations?', 'Yes. Open Team Roster to add a teammate, or open any profile and choose Edit. Wins and history stay attached when you edit a teammate.'],
     ['Can I fix an entry after it was verified?', 'Review decisions can be undone from the toast right after clicking Verify or Return. If an entry needs a correction after that, log a corrected entry and return the pending one, or ask the tracker owner to edit the data file. Check quantities against the source before verifying.'],
     ['How do I change scoring rates or targets?', 'Targets are editable in Data Vault under Season Targets. Scoring rates are fixed in assets/js/store.js inside CATEGORIES. Change the rate there to match your site’s policy; recalculated points apply to every record.'],
@@ -801,8 +618,8 @@ TTS.pages.guide = function renderGuide() {
 
   const cta = `<section class="panel guide-cta">
     <span class="guide-cta__ico">${icon('bolt')}</span>
-    <div><span class="section-kicker">READY WHEN YOU ARE</span><h2>The floor is moving. Put the wins on the board.</h2><p>Recording a win takes less than a minute. Verification keeps it fair. OneDrive and Supabase keep it safe.</p></div>
-    <div class="guide-cta__actions"><button type="button" class="btn btn--gold" data-action="open-win">${icon('bolt')}<span>Record a Win</span></button><a class="btn btn--ghost" href="data.html">${icon('cloudUpload')}<span>Set up backup</span></a></div>
+    <div><span class="section-kicker">READY WHEN YOU ARE</span><h2>The floor is moving. Put the wins on the board.</h2><p>Recording a win takes less than a minute. Verification keeps it fair. Supabase and JSON backups keep it safe.</p></div>
+    <div class="guide-cta__actions"><button type="button" class="btn btn--gold" data-action="open-win">${icon('bolt')}<span>Record a Win</span></button><a class="btn btn--ghost" href="data.html">${icon('cloudUpload')}<span>Open Data Vault</span></a></div>
   </section>`;
 
   return `<div class="page page--guide">
@@ -820,4 +637,3 @@ TTS.pages.guide = function renderGuide() {
   </div>`;
 };
 
-function latestGuideSnapshot() { return `TTS95-${TODAY_ISO}.json`; }

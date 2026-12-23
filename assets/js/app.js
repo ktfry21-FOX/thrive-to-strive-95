@@ -267,14 +267,7 @@ function syncChipHTML() {
     else if (cs.status === 'error') { cls = 'error'; ico = 'alertTriangle'; label = 'Cloud sync error'; title = cs.message || 'Supabase sync failed.'; }
     return `<span class="sync-dot sync-dot--${cls}"></span>${icon(ico)}<span class="sync-pill__txt">${label}</span>`;
   }
-  const c = Cloud.info();
-  let cls = 'local', ico = 'hardDrive', label = 'Local save', title = 'Data is saved in this browser. Open Data Vault to add OneDrive backup.';
-  if (c.status === 'connected') { cls = 'connected'; ico = 'cloudCheck'; label = 'OneDrive synced'; title = c.lastSavedAt ? 'Last folder backup ' + fmtDateTime(c.lastSavedAt) : 'OneDrive folder connected'; }
-  else if (c.status === 'saving') { cls = 'saving'; ico = 'cloudUpload'; label = 'Saving to OneDrive…'; title = 'Writing the backup file…'; }
-  else if (c.status === 'needs-permission') { cls = 'warn'; ico = 'cloud'; label = 'OneDrive — reconnect'; title = 'Click to open Data Vault and grant folder access again.'; }
-  else if (c.status === 'error') { cls = 'error'; ico = 'alertTriangle'; label = 'Backup needs attention'; title = c.message || 'Folder backup failed.'; }
-  else if (c.status === 'unsupported') { cls = 'local'; ico = 'hardDrive'; label = 'Local save'; title = 'Folder backup needs Chrome or Edge. Use Download backup in Data Vault.'; }
-  return `<span class="sync-dot sync-dot--${cls}"></span>${icon(ico)}<span class="sync-pill__txt">${label}</span>`;
+  return `<span class="sync-dot sync-dot--local"></span>${icon('hardDrive')}<span class="sync-pill__txt">Local save</span>`;
 }
 
 function topbarHTML(page) {
@@ -300,10 +293,12 @@ function renderShell() {
 function updateSyncPill() {
   const pill = document.getElementById('syncPill');
   if (!pill) return;
-  const info = Cloud.info();
+  const cs = (typeof CloudSync !== 'undefined') ? CloudSync.info() : null;
   pill.innerHTML = syncChipHTML();
-  pill.dataset.status = info.status;
-  pill.title = info.message || (info.connected ? `Folder: ${info.folderName || 'OneDrive'} · ${info.lastSavedAt ? 'last saved ' + fmtDateTime(info.lastSavedAt) : 'not saved yet'}` : 'Backup status');
+  pill.dataset.status = cs && cs.configured ? cs.status : 'local';
+  pill.title = cs && cs.configured
+    ? (cs.message || (cs.status === 'synced' && cs.lastPushedAt ? 'Last cloud push ' + fmtDateTime(cs.lastPushedAt) : 'Supabase cloud sync'))
+    : 'Saved in this browser. Open Data Vault to sync with Supabase.';
 }
 function updatePendingBadges() {
   const n = pendingCount();
@@ -1239,7 +1234,6 @@ function bindGlobalEvents() {
     tip.style.top = '6px';
   });
 
-  window.addEventListener('tts:cloud', () => { updateSyncPill(); });
   window.addEventListener('tts:supabase', () => { updateSyncPill(); });
 }
 
@@ -1258,7 +1252,6 @@ function initApp() {
   renderShell();
   bindGlobalEvents();
   renderPage();
-  Cloud.init();
   registerServiceWorker();
   const params = new URLSearchParams(location.search);
   if (params.get('action') === 'new') openWinModal({});

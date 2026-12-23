@@ -4,7 +4,7 @@
 
 A browser-based wins tracker for Building 1195. Each shift records wins, reviewers verify them, and the app turns them into Strive Points, big bar charts, rankings, and a Hall of Fame. The lion mascot crest is the brand mark, hero artwork, and home-screen app icon.
 
-No build step, no framework, no account. Open `index.html` and it runs. Fonts, icons and artwork are local files. The only network calls are the optional OneDrive folder picker and the optional Supabase cloud sync.
+No build step, no framework, no account. Open `index.html` and it runs. Fonts, icons and artwork are local files. The only network call is the optional Supabase cloud sync.
 
 ## Scoring rules
 
@@ -33,8 +33,8 @@ Only **verified** wins count toward points, rankings, targets, and honors. All f
 | `review.html` | Review Queue | Verify or return submitted wins |
 | `roster.html` | Team Roster | 28 teammates across four shifts and four designations |
 | `awards.html` | Hall of Fame | Champions, metric leaders, role MVPs, top shift |
-| `data.html` | Data Vault & Cloud Sync | OneDrive folder backup, Supabase sync, JSON/CSV export, import, targets, activity |
-| `guide.html` | Field Guide | Scoring, verification, OneDrive backup, Supabase sync, FAQ |
+| `data.html` | Data Vault & Cloud Sync | Supabase sync, JSON/CSV export, import, targets, activity |
+| `guide.html` | Field Guide | Scoring, verification, JSON backups, Supabase sync, FAQ |
 
 Designations are exactly **Technician**, **Tech Specialist**, **Team Lead**, and **Designate**. Shifts are **Shift 1–4** with seven teammates each.
 
@@ -52,10 +52,10 @@ Designations are exactly **Technician**, **Tech Specialist**, **Team Lead**, and
 ## Data and backups
 
 - Every change saves to `localStorage` under `tts95.v3` right away.
-- **OneDrive folder backup:** connect a folder in Data Vault; the app writes `TTS95-Data.json` after each change and a dated copy in `Backups/` once a day.
+- **JSON backup:** use **Download backup** in Data Vault to save every teammate, win, target, and activity entry as one file. Keep it on a USB drive, a shared folder, or your own cloud storage.
 - **Supabase cloud sync (optional):** set the Project URL and anon key in `assets/js/config.js`, then push or pull from Data Vault → Supabase. SQL for both tables and Row Level Security is in `supabase/schema.sql`. Never put a `service_role` key in the app.
 - **Export / import:** JSON backup and CSV export for wins. Import accepts Thrive To Strive 95 JSON backups (schema version 3). Older AURUM/Aurum backups are rejected with a clear message.
-- The browser stores the OneDrive folder handle locally. No Microsoft account details are stored by the app.
+- There is no OneDrive or folder connection. The app only contacts Supabase, and only when cloud sync is configured.
 
 ## Run locally
 
@@ -83,7 +83,6 @@ assets/css/            tokens, shell, components, responsive, synthwave/mascot l
 assets/js/
   icons.js             inline icon set + mascot brand helpers
   store.js             data model, scoring, seed data, targets, local persistence
-  cloud.js             OneDrive folder backup (File System Access API)
   config.js            Supabase URL + anon key (empty by default)
   cloud-sync.js        Supabase REST sync adapter
   app.js               shell, charts, modals, filters, actions, install prompt, service worker

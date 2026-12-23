@@ -1,5 +1,5 @@
 /* Thrive To Strive 95 — service worker: offline shell + installable app */
-const CACHE = 'tts95-shell-v3';
+const CACHE = 'tts95-shell-v4';
 const SHELL = [
   './',
   './index.html',
@@ -31,7 +31,6 @@ const SHELL = [
   './assets/fonts/orbitron-900.woff2',
   './assets/js/icons.js',
   './assets/js/store.js',
-  './assets/js/cloud.js',
   './assets/js/config.js',
   './assets/js/cloud-sync.js',
   './assets/js/app.js',

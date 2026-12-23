@@ -311,7 +311,7 @@ function makeSeedData() {
       app: 'Thrive To Strive 95', building: '1195', season: SEASON,
       createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
     },
-    settings: { targets: { ...DEFAULT_TARGETS }, autoBackup: true },
+    settings: { targets: { ...DEFAULT_TARGETS } },
     employees, wins, activity
   };
 }
@@ -338,13 +338,12 @@ function normalizeData(raw) {
   data.meta.app = 'Thrive To Strive 95';
   data.meta.building = '1195';
   data.meta.season = SEASON;
-  data.settings = Object.assign({ targets: {}, autoBackup: true }, data.settings || {});
+  data.settings = Object.assign({ targets: {} }, data.settings || {});
   data.settings.targets = Object.assign({}, DEFAULT_TARGETS, data.settings.targets || {});
   CATEGORY_ORDER.forEach(id => {
     const n = Number(data.settings.targets[id]);
     data.settings.targets[id] = Number.isFinite(n) && n > 0 ? n : DEFAULT_TARGETS[id];
   });
-  data.settings.autoBackup = data.settings.autoBackup !== false;
   const seenEmp = new Set();
   data.employees = data.employees.filter(e => e && e.id && e.name).map(e => {
     const role = ROLES[e.role] ? e.role : 'Technician';
