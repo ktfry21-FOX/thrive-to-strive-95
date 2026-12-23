@@ -18,7 +18,12 @@ function chartCardHTML(cfg) {
   cfg.series.forEach(s => { if (s.value > peak.value) peak = s; });
   const period = PERIODS[cfg.period] || PERIODS.ytd;
   const dimmed = cfg.period !== 'ytd' && cfg.period !== 'all';
-  const windowNote = `All ${PERIOD_MONTHS.length} months of the tracking window (${esc(seasonRangeLabel())}).`;
+  const monthN = PERIOD_MONTHS.length;
+  const outsideApproved = cfg.period === 'all' ? Store.state.wins.filter(w => w.status === 'approved' && !inPeriod(w.date, 'ytd')).length : 0;
+  const windowNote = (monthN === 1
+    ? `The single month of the tracking window (${esc(seasonRangeLabel())}).`
+    : `All ${monthN} months of the tracking window (${esc(seasonRangeLabel())}).`) +
+    (outsideApproved ? ` All Time also counts ${outsideApproved} approved win${outsideApproved === 1 ? '' : 's'} dated outside this window.` : '');
   const highlightNote = `${esc(period.kind === 'month' ? period.label : period.short)} is highlighted; other months are shown for context.`;
   const meta = cfg.meta || (cat
     ? `Monthly approved ${esc(cat.name)} (${esc(unit)}). ${dimmed ? highlightNote : windowNote}`
@@ -219,7 +224,10 @@ TTS.pages.command = function renderCommand() {
   const monthScopeText = monthScopeBits.length ? ' · ' + esc(monthScopeBits.join(' · ')) : '';
   const monthTotalLabel = 'Season total' + monthScopeText;
   const windowEnded = TODAY_ISO > PERIODS.ytd.end;
-  const monthMetaText = `Approved wins grouped by month${monthScopeText} · ${esc(seasonRangeLabel())}${scope.category !== 'all' ? ' · all five categories (Category only highlights a column)' : ''}. Click a month to track it on every board. Points use my current values.${period.kind === 'month' ? ' Showing <strong>' + esc(period.label) + '</strong> on the boards.' : ''}${windowEnded ? ` <span class="month-ended">The window ended ${esc(fmtDate(PERIODS.ytd.end))}. <a href="data.html#period">Add the next month</a> in Data Vault to keep tracking.</span>` : ''}`;
+  const outsideInView = scope.period === 'all'
+    ? winScope({ period: 'all', category: 'all', shift: scope.shift, role: scope.role }, { status: 'approved' }).filter(w => !inPeriod(w.date, 'ytd')).length
+    : 0;
+  const monthMetaText = `Approved wins grouped by month${monthScopeText} · ${esc(seasonRangeLabel())}${scope.category !== 'all' ? ' · all five categories (Category only highlights a column)' : ''}. Click a month to track it on every board. Points use my current values.${period.kind === 'month' ? ' Showing <strong>' + esc(period.label) + '</strong> on the boards.' : ''}${outsideInView ? ` All Time also counts ${outsideInView} approved win${outsideInView === 1 ? '' : 's'} dated outside this window.` : ''}${windowEnded ? ` <span class="month-ended">The window ended ${esc(fmtDate(PERIODS.ytd.end))}. <a href="data.html#period">Add the next month</a> in Data Vault to keep tracking.</span>` : ''}`;
   const jumpPeriod = curMonthKey ? (scope.period === curMonthKey ? 'ytd' : curMonthKey) : (scope.period === 'ytd' ? '' : 'ytd');
   const jumpLabel = jumpPeriod && jumpPeriod === curMonthKey ? 'This month' : 'Full season';
   const monthRowsHTML = monthSeries.map(r => {

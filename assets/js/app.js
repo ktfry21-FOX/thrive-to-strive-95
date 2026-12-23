@@ -485,13 +485,15 @@ function buildChart(series, catId, period, opts) {
     </g>`;
   }).join('');
   /* Keep month labels readable as the window grows: thin them after 24 months and
-     print the year under the first month and under every January. */
+     print the year under the first rendered month of each calendar year. */
   const labelEvery = series.length <= 24 ? 1 : Math.ceil(series.length / 24);
+  let labelYear = null;
   const labels = series.map((s, i) => {
     if (labelEvery > 1 && i % labelEvery !== 0 && i !== series.length - 1) return '';
     const cx = L + stepX * (i + 0.5);
     const outCls = active.includes(i) ? '' : ' is-out';
-    const showYear = i === 0 || s.monthNum === 1;
+    const showYear = labelYear !== s.year;
+    labelYear = s.year;
     return `<text x="${cx.toFixed(1)}" y="${showYear ? H - 15 : H - 13}" text-anchor="middle" class="chart-xlabel${outCls}">${esc(s.label)}</text>` +
       (showYear ? `<text x="${cx.toFixed(1)}" y="${H - 3}" text-anchor="middle" class="chart-xlabel${outCls}" font-size="8.5" opacity=".72">${s.year}</text>` : '');
   }).join('');
@@ -742,8 +744,9 @@ function winDateBounds() {
   const min = seasonStartISO();
   const end = seasonEndISO();
   const max = TODAY_ISO < end ? TODAY_ISO : end;
-  const value = TODAY_ISO < min ? TODAY_ISO : (TODAY_ISO > max ? max : TODAY_ISO);
-  return { min, max, value };
+  const notOpen = min > max;
+  const value = notOpen ? min : (TODAY_ISO < min ? min : (TODAY_ISO > max ? max : TODAY_ISO));
+  return { min, max, value, notOpen };
 }
 
 function openWinModal(opts) {
@@ -778,9 +781,10 @@ function openWinModal(opts) {
             </label>
             <label class="field">
               <span class="field__label">Date</span>
-              <input class="input" type="date" name="date" id="winDate" value="${dateBounds.value}" min="${dateBounds.min}" max="${dateBounds.max}" required>
+              <input class="input" type="date" name="date" id="winDate" value="${dateBounds.value}" min="${dateBounds.min}" max="${dateBounds.notOpen ? dateBounds.min : dateBounds.max}" required>
             </label>
           </div>
+          ${dateBounds.notOpen ? `<p class="field__help">${icon('calendar')} The tracking window opens ${esc(fmtDate(dateBounds.min))}. Wins can be dated from that day.</p>` : ''}
           <div class="field">
             <span class="field__label">Quantity <span class="field__hint" id="winUnitHint"></span></span>
             <div class="qty-control">
@@ -801,7 +805,7 @@ function openWinModal(opts) {
       </div>
       <div class="modal-foot">
         <button type="button" class="btn btn--ghost" data-action="close-modal">Cancel</button>
-        <button type="submit" class="btn btn--gold">${icon('bolt')}<span>Log this Win</span></button>
+        <button type="submit" class="btn btn--gold"${dateBounds.notOpen ? ' disabled' : ''}>${icon('bolt')}<span>Log this Win</span></button>
       </div>
     </form>`;
   Modal.open(html, { size: 'xl', label: 'Log a Win' });
@@ -1260,7 +1264,7 @@ async function checkQrSubmissions(manual) {
           /* Use the local calendar day of the send, not the UTC day. */
           let date = isNaN(sent.getTime()) ? TODAY_ISO : localISODate(sent);
           const qb = winDateBounds();
-          if (date > qb.max || date < qb.min) date = qb.value;
+          if (date > qb.max || date < qb.min) date = qb.notOpen ? TODAY_ISO : qb.value;
           s.wins.push({
             id: winId, employeeId: emp.id, categoryId: cat.id, value, points,
             note: String(row.note || '').trim().slice(0, 240), date, status: 'pending', source: 'qr',

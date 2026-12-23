@@ -108,12 +108,12 @@ function lastDayOfMonth(ym) {
 function monthRangeLabel(range) {
   const r = sanitizePeriod(range);
   const a = monthMetaFromYM(r.start), b = monthMetaFromYM(r.end);
-  return `${a.shortFull} – ${b.shortFull}`;
+  return r.start === r.end ? a.shortFull : `${a.shortFull} – ${b.shortFull}`;
 }
 function monthRangeLongLabel(range) {
   const r = sanitizePeriod(range);
   const a = monthMetaFromYM(r.start), b = monthMetaFromYM(r.end);
-  return `${a.full} – ${b.full}`;
+  return r.start === r.end ? a.full : `${a.full} – ${b.full}`;
 }
 function periodMonthCount(range) {
   const r = sanitizePeriod(range);

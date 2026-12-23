@@ -135,7 +135,10 @@ TTS.pages.data = function renderData() {
   /* Tracking period (owner sets the window and adds months) */
   const pRange = activePeriodRange();
   const pCount = PERIOD_MONTHS.length;
-  const pMaxed = pCount >= MAX_PERIOD_MONTHS || ymIndex(pRange.end) >= ymIndex(MAX_PERIOD_YM);
+  const pAtCount = pCount >= MAX_PERIOD_MONTHS;
+  const pAtEnd = ymIndex(pRange.end) >= ymIndex(MAX_PERIOD_YM);
+  const pMaxed = pAtCount || pAtEnd;
+  const pLimitMsg = pAtCount ? `Window limit reached (${MAX_PERIOD_MONTHS} months).` : `The window cannot go past ${monthMetaFromYM(MAX_PERIOD_YM).full}.`;
   const pNext = pMaxed ? null : monthMetaFromYM(addMonthsYM(pRange.end, 1));
   const pStartISO = seasonStartISO();
   const pEndISO = seasonEndISO();
@@ -166,7 +169,7 @@ TTS.pages.data = function renderData() {
         <div>
           ${pNext
             ? `<button type="button" class="btn btn--ghost btn--sm" data-action="period-extend">${icon('plus')}<span>Add next month (${esc(pNext.label)} ${pNext.year})</span></button>`
-            : `<span class="period-max">Window limit reached (${MAX_PERIOD_MONTHS} months).</span>`}
+            : `<span class="period-max">${esc(pLimitMsg)}</span>`}
           <button type="submit" class="btn btn--gold btn--sm">${icon('save')}<span>Save period</span></button>
         </div>
       </div>
@@ -430,20 +433,33 @@ Object.assign(TTS.actions, {
 
   'period-extend': () => {
     const range = activePeriodRange();
-    if (periodMonthCount(range) >= MAX_PERIOD_MONTHS || ymIndex(range.end) >= ymIndex(MAX_PERIOD_YM)) {
-      toast(`The tracking window is at its limit (${MAX_PERIOD_MONTHS} months).`, { type: 'info', icon: 'info' });
+    const atCount = periodMonthCount(range) >= MAX_PERIOD_MONTHS;
+    const atEnd = ymIndex(range.end) >= ymIndex(MAX_PERIOD_YM);
+    if (atCount || atEnd) {
+      toast(atCount ? `The tracking window is at its limit (${MAX_PERIOD_MONTHS} months).` : `The window cannot go past ${monthMetaFromYM(MAX_PERIOD_YM).full}.`, { type: 'info', icon: 'info' });
       return;
     }
     const nextEnd = addMonthsYM(range.end, 1);
     const added = monthMetaFromYM(nextEnd);
     const next = sanitizePeriod({ start: range.start, end: nextEnd });
+    /* Keep unsaved edits in the Category Values & Targets form below this panel. */
+    const draft = {};
+    document.querySelectorAll('#targetsForm input[name]').forEach(inp => { draft[inp.name] = inp.value; });
     Store.mutate(s => {
       s.settings.period = next;
       s.activity.unshift(makeActivity('system', `Extended tracking period to ${added.full}: ${monthRangeLabel(next)} (${periodMonthCount(next)} months)`));
       s.activity = s.activity.slice(0, 220);
     });
     renderPage({ preserve: true });
-    toast(`${added.full} added. The window is now ${seasonRangeLabel()} (${PERIOD_MONTHS.length} months).`, { type: 'success', icon: 'calendar', duration: 6000 });
+    let keptDraft = false;
+    Object.keys(draft).forEach(name => {
+      const inp = document.querySelector(`#targetsForm [name="${name}"]`);
+      if (!inp) return;
+      inp.value = draft[name];
+      if (draft[name] !== String(inp.defaultValue)) keptDraft = true;
+    });
+    if (keptDraft) { const terr = document.getElementById('targetsError'); if (terr) terr.hidden = true; }
+    toast(`${added.full} added. The window is now ${seasonRangeLabel()} (${PERIOD_MONTHS.length} months).${keptDraft ? ' Unsaved category values stay in the form.' : ''}`, { type: 'success', icon: 'calendar', duration: 6000 });
   },
 
   'targets-reset': () => {
@@ -589,9 +605,10 @@ TTS.submitHandlers.push(form => {
   });
   if (!hasPeriod(App.filters.period)) { App.filters.period = 'ytd'; saveFilters(); }
   renderPage({ preserve: true });
-  const outside = Store.state.wins.filter(w => !inPeriod(w.date, 'ytd')).length;
-  const note = outside ? ` ${outside} win${outside === 1 ? '' : 's'} dated outside the window ${outside === 1 ? 'shows' : 'show'} only in All Time.` : '';
-  toast(`Tracking period saved · ${seasonRangeLabel()} (${PERIOD_MONTHS.length} months).${note}`, { type: outside ? 'info' : 'success', icon: 'calendar', duration: outside ? 8000 : 5500 });
+  const outside = Store.state.wins.filter(w => w.status === 'approved' && !inPeriod(w.date, 'ytd')).length;
+  const note = outside ? ` ${outside} approved win${outside === 1 ? ' shows' : 's show'} only in All Time.` : '';
+  const monthWord = PERIOD_MONTHS.length === 1 ? 'month' : 'months';
+  toast(`Tracking period saved · ${seasonRangeLabel()} (${PERIOD_MONTHS.length} ${monthWord}).${note}`, { type: outside ? 'info' : 'success', icon: 'calendar', duration: outside ? 8000 : 5500 });
   return true;
 });
 
