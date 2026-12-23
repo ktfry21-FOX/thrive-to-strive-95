@@ -21,6 +21,8 @@ const PAGE_META = {
   data: { title: 'Data Vault', file: 'data.html' },
   guide: { title: 'Field Guide', file: 'guide.html' }
 };
+const PAGE_BY_FILE = {};
+Object.keys(PAGE_META).forEach(id => { PAGE_BY_FILE[PAGE_META[id].file] = id; });
 
 const NAV_GROUPS = [
   {
@@ -96,6 +98,7 @@ const App = {
   drawerLastFocus: null,
   lastCloudError: ''
 };
+let initialScrollY = 0;
 
 App.local.metricId = App.filters.category !== 'all' ? App.filters.category : 'ftw';
 TTS.state.metricId = App.local.metricId;
@@ -1247,7 +1250,7 @@ async function checkQrSubmissions(manual) {
           if ((document.body.dataset.page || '') === 'review') {
             const el = document.getElementById('inbox');
             if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-          } else { location.href = 'review.html#inbox'; }
+          } else { navigate('review.html#inbox', { focus: true }); }
         } }
       });
     } else if (manual) {
@@ -1268,6 +1271,178 @@ async function checkQrSubmissions(manual) {
 }
 
 /* ============================================================
+   IN-APP NAVIGATION (single-document app)
+   Every tracker screen lives in this one document. Tapping a tab swaps
+   the screen in place and updates the URL, so the app never reloads, never
+   rebuilds the shell, and never flashes black between screens.
+   ============================================================ */
+function currentPageId() {
+  return document.body.dataset.page || pageFromPath(location.pathname) || 'command';
+}
+function pageFromPath(pathname) {
+  let seg = '';
+  try { seg = decodeURIComponent(String(pathname || '').split('/').pop() || ''); }
+  catch (e) { seg = String(pathname || '').split('/').pop() || ''; }
+  seg = seg.toLowerCase();
+  if (!seg || seg === 'index' || seg === 'index.html') return 'command';
+  const file = seg.indexOf('.') === -1 ? seg + '.html' : seg;
+  return Object.prototype.hasOwnProperty.call(PAGE_BY_FILE, file) ? PAGE_BY_FILE[file] : null;
+}
+function pageTitle(page) {
+  return (PAGE_META[page] || PAGE_META.command).title + ' · Thrive To Strive 95';
+}
+/* Jump the viewport with zero animation, even though the page uses smooth scrolling.
+   behavior:'instant' is honored right away; the CSS override fallback covers older browsers. */
+function scrollInstantTo(top) {
+  const y = Math.max(0, Math.round(Number(top) || 0));
+  try { window.scrollTo({ top: y, left: 0, behavior: 'instant' }); } catch (e) { /* older browser */ }
+  if (Math.abs(window.scrollY - y) > 1) {
+    const root = document.documentElement;
+    const prev = root.style.scrollBehavior;
+    root.style.scrollBehavior = 'auto';
+    try { window.scrollTo(0, y); } catch (e) { /* ignore */ }
+    /* Keep the override until the browser has applied the jump. */
+    requestAnimationFrame(() => { root.style.scrollBehavior = prev; });
+  }
+}
+function setScrollInstant(y) { scrollInstantTo(y); }
+function scrollMarginTop(el) {
+  try { return parseFloat(getComputedStyle(el).scrollMarginTop) || 0; } catch (e) { return 0; }
+}
+function updateShellPage(page) {
+  const meta = PAGE_META[page] || PAGE_META.command;
+  document.querySelectorAll('.nav-item').forEach(a => {
+    const on = a.getAttribute('href') === meta.file;
+    a.classList.toggle('is-active', on);
+    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
+  const crumb = document.querySelector('.topbar__page');
+  if (crumb) crumb.textContent = meta.title;
+  updateAccountChip();
+  updatePendingBadges();
+}
+function resetPageLocals() {
+  const l = App.local;
+  l.lbSearch = '';
+  l.metricStatus = 'all';
+  l.metricSearch = '';
+  l.metricPage = 1;
+  l.queueTab = 'pending';
+  l.queueSearch = '';
+  l.queuePage = 1;
+  l.queueSelected.clear();
+  l.rosterSearch = '';
+  l.rosterShift = 'all';
+  l.rosterRole = 'all';
+  l.pendingImport = null;
+  l.editReturnProfile = null;
+  l.currentProfileId = null;
+  if (!CATEGORIES[l.metricId]) l.metricId = 'ftw';
+}
+/* Close anything that floats above the page before the screen changes. */
+function closeTransientUI() {
+  if (Modal.isOpen()) Modal.close();
+  if (Drawer.isOpen()) Drawer.close();
+  toggleSidebar(false);
+}
+/* Draw one screen inside the existing document. No page reload. */
+function showPage(page, opts) {
+  const o = opts || {};
+  const main = document.getElementById('main');
+  if (!main) return;
+  resetPageLocals();
+  if (page === 'metrics' && App.filters.category !== 'all' && CATEGORIES[App.filters.category]) App.local.metricId = App.filters.category;
+  TTS.state.metricId = App.local.metricId;
+  closeTransientUI();
+  document.body.dataset.page = page;
+  document.title = pageTitle(page);
+  updateShellPage(page);
+  renderPage({ instant: true });
+  const hashEl = hashTargetEl();
+  if (hashEl) jumpToHashTarget(hashEl, true);
+  else setScrollInstant(o.scrollY || 0);
+  if (o.focus) { try { main.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+}
+/* Swap screens in place: update the URL, then draw the page. */
+function navigate(target, opts) {
+  const o = opts || {};
+  let url;
+  try { url = new URL(target, location.href); } catch (e) { return; }
+  if (url.origin !== location.origin) { location.href = url.href; return; }
+  const page = pageFromPath(url.pathname);
+  if (!page) { location.href = url.href; return; }
+  if (!App.authed) { location.href = url.href; return; }
+  const pageNow = currentPageId();
+  const curURL = location.pathname + location.search + location.hash;
+  const nextURL = url.pathname + url.search + url.hash;
+  /* Remember where this screen was so Back returns to the same spot. */
+  try { history.replaceState(Object.assign({}, history.state || {}, { page: pageNow, scrollY: Math.round(window.scrollY) }), '', curURL); } catch (e) { /* ignore */ }
+  if (page === pageNow) {
+    if (nextURL === curURL) {
+      /* Tapping the tab I am already on: jump back to the top. */
+      closeTransientUI();
+      if (url.hash) { const el = hashTargetEl(); if (el) jumpToHashTarget(el, true); }
+      else {
+        try { history.replaceState({ page, scrollY: 0 }, '', curURL); } catch (e) { /* ignore */ }
+        setScrollInstant(0);
+      }
+      return;
+    }
+    try { history.pushState({ page, scrollY: 0 }, '', nextURL); } catch (e) { location.href = nextURL; return; }
+    showPage(page, { scrollY: 0, focus: o.focus !== false });
+    return;
+  }
+  try { history.pushState({ page, scrollY: 0 }, '', nextURL); } catch (e) { location.href = nextURL; return; }
+  showPage(page, { scrollY: 0, focus: o.focus !== false });
+}
+/* Keep the current scroll spot in this history entry so Back, Forward, and a
+   reload return to the same place on the screen. */
+function saveScrollToHistory() {
+  try {
+    if (!App.authed) return;
+    history.replaceState(Object.assign({}, history.state || {}, { page: currentPageId(), scrollY: Math.max(0, Math.round(window.scrollY)) }), '', location.href);
+  } catch (e) { /* ignore */ }
+}
+let scrollSaveTimer = 0;
+function rememberScrollSoon() {
+  if (scrollSaveTimer) return;
+  scrollSaveTimer = setTimeout(() => { scrollSaveTimer = 0; saveScrollToHistory(); }, 120);
+}
+/* Browser Back and Forward: draw the screen that matches the URL. */
+function handlePopState() {
+  const page = pageFromPath(location.pathname);
+  if (!page) { location.reload(); return; }
+  closeTransientUI();
+  if (!App.authed) {
+    document.body.dataset.page = page;
+    document.title = pageTitle(page);
+    updateShellPage(page);
+    return;
+  }
+  const st = history.state || {};
+  showPage(page, { scrollY: typeof st.scrollY === 'number' ? st.scrollY : 0 });
+}
+/* Links inside the app switch screens in place. Real page loads stay for
+   submit.html, downloads, new-tab clicks, and modified clicks. */
+function handleInternalLink(e, link) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return false;
+  if (!link || (link.target && link.target !== '_self') || link.hasAttribute('download')) return false;
+  if (link.hasAttribute('data-action')) return false;
+  const raw = link.getAttribute('href');
+  if (!raw || raw.charAt(0) === '#') return false;
+  if (/^(mailto:|tel:|sms:|blob:|data:|javascript:)/i.test(raw)) return false;
+  let url;
+  try { url = new URL(link.href, location.href); } catch (err) { return false; }
+  if (url.origin !== location.origin) return false;
+  const page = pageFromPath(url.pathname);
+  if (!page) return false;
+  if (!App.authed) return false;
+  e.preventDefault();
+  navigate(url.href, { focus: true });
+  return true;
+}
+
+/* ============================================================
    PAGE RENDERING
    ============================================================ */
 function renderPage(opts) {
@@ -1277,7 +1452,7 @@ function renderPage(opts) {
   if (!main) return;
   const fn = TTS.pages[page];
   const y = window.scrollY;
-  main.classList.toggle('no-anim', !!o.preserve);
+  main.classList.toggle('no-anim', !!o.preserve || !!o.instant);
   if (fn) {
     try { main.innerHTML = fn(); }
     catch (err) {
@@ -1381,8 +1556,10 @@ Object.assign(TTS.actions, {
   'sign-out': () => openSignOutConfirm(),
   'sign-out-confirm': async () => {
     Modal.close();
+    closeTransientUI();
+    App.authed = false;
     try { await CloudSync.signOut(); } catch (e) { /* session is cleared locally either way */ }
-    location.reload();
+    showAuthGate({});
   }
 });
 
@@ -1401,6 +1578,9 @@ function bindGlobalEvents() {
     }
     const toastClose = e.target.closest('[data-toast-close]');
     if (toastClose) { dismissToast(toastClose.dataset.toastClose); return; }
+
+    const link = e.target.closest ? e.target.closest('a[href]') : null;
+    if (link && handleInternalLink(e, link)) return;
 
     const el = e.target.closest('[data-action]');
     if (!el) return;
@@ -1699,12 +1879,16 @@ async function enterApp() {
   App.authed = true;
   App.authNotice = null;
   App.lastCloudError = '';
-  hideAuthGate();
+  const page = pageFromPath(location.pathname) || currentPageId();
+  document.body.dataset.page = page;
+  document.title = pageTitle(page);
   const wantNew = new URLSearchParams(location.search).get('action') === 'new';
-  if (wantNew) { try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* ignore */ } }
-  updatePendingBadges();
-  renderPage();
-  scrollToHashTarget();
+  if (wantNew) { try { history.replaceState({ page, scrollY: 0 }, '', location.pathname + location.hash); } catch (e) { /* ignore */ } }
+  updateShellPage(page);
+  renderPage({ instant: true });
+  scrollToHashTarget(true);
+  if (!location.hash && initialScrollY) { setScrollInstant(initialScrollY); initialScrollY = 0; }
+  hideAuthGate();
   if (wantNew) openWinModal({});
   if (App.recoveryPending) { App.recoveryPending = false; openRecoveryModal(); }
   setTimeout(() => { checkQrSubmissions(false); }, 500);
@@ -1718,13 +1902,18 @@ function hashTargetEl() {
   try { id = decodeURIComponent(raw); } catch (e) { /* keep raw */ }
   return document.getElementById(id);
 }
-function jumpToHashTarget(el) {
+function jumpToHashTarget(el, instant) {
   if (!el) return;
+  if (instant) {
+    scrollInstantTo(window.scrollY + el.getBoundingClientRect().top - scrollMarginTop(el));
+    return;
+  }
   try { el.scrollIntoView({ behavior: 'auto', block: 'start' }); } catch (e) { el.scrollIntoView(); }
 }
-function scrollToHashTarget() {
+function scrollToHashTarget(instant) {
   const el = hashTargetEl();
   if (!el) return;
+  if (instant === true) { jumpToHashTarget(el, true); return; }
   requestAnimationFrame(() => jumpToHashTarget(el));
 }
 
@@ -1844,6 +2033,12 @@ async function checkForNewerCloudData() {
 }
 function initApp() {
   cleanLegacyLocalData();
+  /* One document for every screen: I control scroll restoration for Back and Forward. */
+  if ('scrollRestoration' in history) { try { history.scrollRestoration = 'manual'; } catch (e) { /* ignore */ } }
+  const firstPage = pageFromPath(location.pathname) || document.body.dataset.page || 'command';
+  const prior = history.state;
+  initialScrollY = prior && prior.page === firstPage && typeof prior.scrollY === 'number' ? prior.scrollY : Math.round(window.scrollY);
+  try { history.replaceState({ page: firstPage, scrollY: initialScrollY }, '', location.href); } catch (e) { /* ignore */ }
   renderShell();
   bindGlobalEvents();
   /* Another master saved while this device was mid-change: push() merged both copies. Redraw quietly. */
@@ -1853,7 +2048,10 @@ function initApp() {
     updatePendingBadges();
     renderPage({ preserve: true });
   });
-  window.addEventListener('hashchange', scrollToHashTarget);
+  window.addEventListener('hashchange', () => scrollToHashTarget());
+  window.addEventListener('popstate', handlePopState);
+  window.addEventListener('scroll', rememberScrollSoon, { passive: true });
+  window.addEventListener('pagehide', () => { if (scrollSaveTimer) { clearTimeout(scrollSaveTimer); scrollSaveTimer = 0; } saveScrollToHistory(); });
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && App.authed) { checkQrSubmissions(false); checkForNewerCloudData(); }
   });

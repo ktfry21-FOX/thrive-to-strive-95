@@ -70,7 +70,7 @@ Only **approved** wins count toward points, rankings, targets, and honors. Wins 
 | `guide.html` | Field Guide | Win loop, track by month, category values, QR intake, approvals, JSON backups, master login, FAQ |
 | `submit.html` | Send a Win (public) | QR landing page: anyone can send one or more completed categories. No login. Insert-only. |
 
-Designations are exactly **Technician**, **Tech Specialist**, **Team Lead**, and **Designate**. Shifts are **Shift 1–4**. All nine tracker pages sit behind the master login gate; `submit.html` is public on purpose. Pages stay hidden until the saved session and data load, so moving between screens does not flash the sign-in panel.
+Designations are exactly **Technician**, **Tech Specialist**, **Team Lead**, and **Designate**. Shifts are **Shift 1–4**. All nine tracker screens sit behind the master login gate; `submit.html` is public on purpose. Each screen has its own HTML file, so every URL still opens directly, but once the tracker is open, tab links swap screens inside the same document: the URL changes, the shell stays put, and there is no reload or black flash. On a cold start the shell waits behind a small brand splash until the saved session and data load. Back and Forward move between screens, and scroll positions are remembered per screen.
 
 ## Brand and app icon
 
@@ -80,7 +80,7 @@ Designations are exactly **Technician**, **Tech Specialist**, **Team Lead**, and
 - `manifest.webmanifest` + `sw.js` make the app installable. Use **Add to Home Screen** in the sidebar:
   - Android / Chrome / Edge: the browser install prompt opens when available; otherwise use the browser menu and choose **Install app** or **Add to Home screen**.
   - iPhone / iPad: tap **Share**, then **Add to Home Screen**.
-- `sw.js` caches the app shell (`tts95-shell-v17`). It serves fresh files when online and falls back to the cache when offline. Tracker data and sign-in need a connection to Supabase.
+- `sw.js` caches the app shell (`tts95-shell-v19`). It serves fresh files when online and falls back to the cache when offline. Tracker data and sign-in need a connection to Supabase.
 
 ## Run locally
 

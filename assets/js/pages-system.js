@@ -284,8 +284,8 @@ function applyImportedData(entry) {
   if (!CATEGORIES[App.local.metricId]) App.local.metricId = 'ftw';
   Modal.close();
   updatePendingBadges();
-  renderPage({ preserve: false });
-  window.scrollTo(0, 0);
+  renderPage({ instant: true });
+  setScrollInstant(0);
   const msg = `Data restored · ${Store.state.employees.length} people, ${Store.state.wins.length} wins`;
   toast(msg, { type: 'success', icon: 'checkCircle', duration: 6500 });
 }
@@ -430,8 +430,8 @@ Object.assign(TTS.actions, {
     App.local.metricSearch = '';
     App.local.queueSearch = '';
     Modal.close();
-    renderPage({ preserve: false });
-    window.scrollTo(0, 0);
+    renderPage({ instant: true });
+    setScrollInstant(0);
     toast('All data cleared. My tracker is empty and ready.', { type: 'success', icon: 'trash' });
   }
 });
