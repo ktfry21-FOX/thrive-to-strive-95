@@ -1,0 +1,10 @@
+.git
+.vercel
+.preview
+.shots
+node_modules
+*.log
+.DS_Store
+Thumbs.db
+AURUM-1195-Wins-Command-Center.zip
+CHATGPT-IMPLEMENTATION-PROMPT.md
