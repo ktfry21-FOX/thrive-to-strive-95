@@ -1528,8 +1528,36 @@ async function enterApp() {
   if (wantNew) { try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* ignore */ } }
   updatePendingBadges();
   renderPage();
+  scrollToHashTarget();
   if (wantNew) openWinModal({});
   if (App.recoveryPending) { App.recoveryPending = false; openRecoveryModal(); }
+}
+
+/* Jump to the section named in the URL hash (#cloud, #master, #scoring…) once the page has rendered. */
+let hashSettleTimer = null;
+function hashTargetEl() {
+  const raw = String(location.hash || '').replace(/^#/, '');
+  if (!raw) return null;
+  let id = raw;
+  try { id = decodeURIComponent(raw); } catch (e) { /* keep raw */ }
+  return document.getElementById(id);
+}
+function jumpToHashTarget(el) {
+  if (!el) return;
+  try { el.scrollIntoView({ behavior: 'auto', block: 'start' }); } catch (e) { el.scrollIntoView(); }
+}
+function scrollToHashTarget() {
+  const el = hashTargetEl();
+  if (!el) return;
+  requestAnimationFrame(() => jumpToHashTarget(el));
+  /* Data Vault re-renders shortly after load (snapshots, cloud status). Keep the jump alive for that window. */
+  App.hashSettleUntil = Date.now() + 2500;
+  clearTimeout(hashSettleTimer);
+  hashSettleTimer = setTimeout(() => { App.hashSettleUntil = 0; }, 2500);
+}
+function resettleHashScroll() {
+  if (!App.hashSettleUntil || Date.now() > App.hashSettleUntil) return;
+  jumpToHashTarget(hashTargetEl());
 }
 
 async function bootAuth() {
@@ -1539,6 +1567,7 @@ async function bootAuth() {
   if (res.signedIn) {
     App.recoveryPending = !!res.recovery;
     await enterApp();
+    if (res.notice && res.notice.text && App.authed) toast(res.notice.text, { type: res.notice.type === 'error' ? 'error' : 'info', icon: 'info', duration: 7000 });
     return;
   }
   showAuthGate({ notice: res.error ? { type: 'error', text: res.error } : (res.notice || null) });
@@ -1625,6 +1654,7 @@ function initApp() {
   cleanLegacyLocalData();
   renderShell();
   bindGlobalEvents();
+  window.addEventListener('hashchange', scrollToHashTarget);
   registerServiceWorker();
   bootAuth();
 }

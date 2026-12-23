@@ -533,6 +533,7 @@ function scheduleVaultRerender() {
     const ae = document.activeElement;
     if (ae && ae.closest && ae.closest('#passwordForm, #targetsForm')) return;
     renderPage({ preserve: true });
+    if (typeof resettleHashScroll === 'function') resettleHashScroll();
   }, 80);
 }
 window.addEventListener('tts:supabase', scheduleVaultRerender);

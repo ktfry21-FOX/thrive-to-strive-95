@@ -173,11 +173,20 @@ const CloudSync = (() => {
     /* Another tab may have rotated the tokens already. */
     const stored = readSession();
     if (stored && stored.refresh_token && stored.refresh_token !== session.refresh_token && stored.access_token) session = stored;
+    const usedToken = session.refresh_token;
     let p;
     try {
-      p = await authRequest('token?grant_type=refresh_token', { body: { refresh_token: session.refresh_token } });
+      p = await authRequest('token?grant_type=refresh_token', { body: { refresh_token: usedToken } });
     } catch (err) {
-      if (err && (err.status === 400 || err.status === 401)) throw authError('Your session ended. Sign in again.');
+      if (err && (err.status === 400 || err.status === 401)) {
+        /* Another tab may have rotated the token while this request was in flight. */
+        const other = readSession();
+        if (other && other.access_token && other.refresh_token && other.refresh_token !== usedToken && isMasterEmail(other.user && other.user.email)) {
+          session = other;
+          return session;
+        }
+        throw authError('Your session ended. Sign in again.');
+      }
       throw err;
     }
     const next = sessionFromPayload(p);
@@ -360,7 +369,7 @@ const CloudSync = (() => {
   }
 
   async function signOut() {
-    clearTimeout(timer);
+    clearTimeout(timer); timer = null;
     const tok = session && session.access_token;
     if (tok) await logoutToken(tok);
     clearSession();
@@ -385,7 +394,7 @@ const CloudSync = (() => {
 
   async function push() {
     requireConfig();
-    clearTimeout(timer);
+    clearTimeout(timer); timer = null;
     status = 'saving'; message = ''; emit();
     try {
       const now = new Date().toISOString();
@@ -407,13 +416,14 @@ const CloudSync = (() => {
     }
     const data = Store.validateImport(row.data);
     lastPulledAt = row.updatedAt || new Date().toISOString();
-    status = 'synced'; message = ''; emit();
+    status = 'ready'; message = ''; emit();
     return { data, updatedAt: lastPulledAt };
   }
 
   async function snapshot(label) {
     requireConfig();
-    clearTimeout(timer);
+    /* Flush a pending auto-save first so the live row and the snapshot agree. */
+    if (timer !== null) { clearTimeout(timer); timer = null; await push(); }
     status = 'saving'; message = ''; emit();
     try {
       const now = new Date().toISOString();
@@ -436,7 +446,7 @@ const CloudSync = (() => {
   function schedulePush(delay) {
     if (!CONFIGURED || !session) return;
     clearTimeout(timer);
-    timer = setTimeout(() => { push().catch(() => { /* status + chip show the error */ }); }, typeof delay === 'number' ? delay : 700);
+    timer = setTimeout(() => { timer = null; push().catch(() => { /* status + chip show the error */ }); }, typeof delay === 'number' ? delay : 700);
   }
 
   if (typeof window !== 'undefined') {
@@ -444,6 +454,24 @@ const CloudSync = (() => {
       if (!CONFIGURED || !session) return;
       if (e.detail && e.detail.source === 'cloud-load') return;
       schedulePush();
+    });
+    window.addEventListener('storage', e => {
+      if (e.key !== SESSION_KEY) return;
+      if (!e.newValue) {
+        /* Signed out in another tab: lock this tab too. */
+        if (session) {
+          clearTimeout(timer); timer = null;
+          session = null; lastPushedAt = null; lastPulledAt = null; lastSnapshotAt = null;
+          message = ''; status = CONFIGURED ? 'signed-out' : 'off';
+          emit();
+        }
+        return;
+      }
+      /* Another tab saved new tokens (sign-in or refresh): adopt them quietly. */
+      if (session) {
+        const next = readSession();
+        if (next && (next.access_token !== session.access_token || next.refresh_token !== session.refresh_token)) session = next;
+      }
     });
     window.addEventListener('online', () => {
       if (CONFIGURED && session && status === 'error') schedulePush(300);

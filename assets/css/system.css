@@ -135,6 +135,8 @@
 .guide-nav a .icon { width: 14px; height: 14px; color: var(--gold); }
 .guide-nav a:hover { color: #fff; background: rgba(255,179,31, 0.08); border-color: rgba(255,179,31, 0.2); }
 .guide-section { display: flex; flex-direction: column; scroll-margin-top: 150px; }
+#cloud, #master { scroll-margin-top: 96px; }
+@media (max-width: 760px) { #cloud, #master { scroll-margin-top: 80px; } }
 .guide-section .section-head { margin-bottom: 11px; }
 .guide-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; }
 .guide-step { position: relative; overflow: hidden; padding: 19px 17px 17px; border-color: rgba(var(--c-rgb), 0.2); background: linear-gradient(160deg, rgba(var(--c-rgb), 0.075), rgba(8,17,30, 0.95) 48%); }

@@ -11,7 +11,7 @@ const CATEGORY_ORDER = ['ot', 'ftw', 'mos', 'moc', 'rzc'];
 const CATEGORIES = {
   ot: {
     id: 'ot', name: 'Overtime Days', short: 'OT Days', unit: 'days', unitOne: 'day', unitShort: 'd',
-    rate: 10, step: 1, decimals: 0, defaultQty: 1, seedMin: 2, seedMax: 12,
+    rate: 10, step: 1, decimals: 0, defaultQty: 1,
     color: '#22e4ff', rgb: '34,228,255', icon: 'clock', weight: 18,
     desc: 'Every day of overtime worked to protect the shift, cover gaps, and finish the job.',
     rateLabel: '10 pts / day',
@@ -20,7 +20,7 @@ const CATEGORIES = {
   },
   ftw: {
     id: 'ftw', name: 'Flow-to-Work', short: 'FTW', unit: 'flows', unitOne: 'flow', unitShort: 'flows',
-    rate: 10, step: 1, decimals: 0, defaultQty: 1, seedMin: 2, seedMax: 11,
+    rate: 10, step: 1, decimals: 0, defaultQty: 1,
     color: '#ffb31f', rgb: '255,179,31', icon: 'flow', weight: 24,
     desc: 'Every time you flow to work and keep product moving from inbound to outbound without delay.',
     rateLabel: '10 pts / flow',
@@ -29,7 +29,7 @@ const CATEGORIES = {
   },
   mos: {
     id: 'mos', name: 'Work Orders Submitted', short: 'WO Submitted', unit: 'orders', unitOne: 'order', unitShort: 'ord',
-    rate: 5, step: 1, decimals: 0, defaultQty: 5, seedMin: 5, seedMax: 30,
+    rate: 5, step: 1, decimals: 0, defaultQty: 5,
     color: '#ff7a2f', rgb: '255,122,47', icon: 'clipboardPlus', weight: 18,
     desc: 'Work orders raised for faults, wear, or preventive care. Each work order submitted earns points.',
     rateLabel: '5 pts / order',
@@ -38,7 +38,7 @@ const CATEGORIES = {
   },
   moc: {
     id: 'moc', name: 'Maintenance Orders Completed', short: 'MO Completed', unit: 'orders', unitOne: 'order', unitShort: 'ord',
-    rate: 10, step: 1, decimals: 0, defaultQty: 3, seedMin: 3, seedMax: 14,
+    rate: 10, step: 1, decimals: 0, defaultQty: 3,
     color: '#3f8cff', rgb: '63,140,255', icon: 'clipboardCheck', weight: 22,
     desc: 'Maintenance orders closed out and equipment returned to service.',
     rateLabel: '10 pts / order',
@@ -47,7 +47,7 @@ const CATEGORIES = {
   },
   rzc: {
     id: 'rzc', name: 'RedZone Comments', short: 'RZ Comments', unit: 'comments', unitOne: 'comment', unitShort: 'cmts',
-    rate: 1, step: 1, decimals: 0, defaultQty: 100, seedMin: 25, seedMax: 130,
+    rate: 1, step: 1, decimals: 0, defaultQty: 100,
     color: '#dbe7f5', rgb: '219,231,245', icon: 'message', weight: 18,
     desc: 'Coaching, recognition, and safety notes logged in RedZone. Every 100 comments earns 100 points.',
     rateLabel: '100 comments = 100 pts',
