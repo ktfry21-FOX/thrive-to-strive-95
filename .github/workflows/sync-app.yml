@@ -1,0 +1,25 @@
+name: sync-app
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Import app archive and commit
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 5 --retry-delay 3 -A "Mozilla/5.0" -o /tmp/app.tar.gz "https://tmpfiles.org/dl/1797993775.0b6d0cf2f18a79ae/wCAY4LokfWsH/app-upload.tar.gz"
+          echo "de5d62c98a6a9e7debe183734a9d896baf2289bf9a206e9fadf08e61f41ecc92  /tmp/app.tar.gz" | sha256sum -c -
+          rm -rf /tmp/imported && mkdir -p /tmp/imported
+          tar -xzf /tmp/app.tar.gz -C /tmp/imported
+          rsync -a --delete --exclude '.git' --exclude '.github' /tmp/imported/ ./
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Remove OneDrive: drop folder backup UI and cloud.js; JSON backup and Supabase only" || true
+          git push origin HEAD:main
