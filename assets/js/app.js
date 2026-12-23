@@ -266,7 +266,7 @@ function sidebarHTML(page) {
         </span>
       </a>
     </div>
-    <div class="season-strip"><span class="pulse-dot"></span><span>SEASON 2026</span><span class="season-strip__sep"></span><span>LIVE</span></div>
+    <div class="season-strip"><span class="pulse-dot"></span><span data-season-label>${esc(seasonRangeLabel().toUpperCase())}</span><span class="season-strip__sep"></span><span>LIVE</span></div>
     <nav class="nav" aria-label="Primary">${groups}</nav>
     <div class="sidebar-foot">
       <div class="side-card">
@@ -311,6 +311,11 @@ function updateAccountChip() {
   const chip = document.querySelector('.topbar__account');
   if (chip) chip.innerHTML = accountChipHTML();
 }
+/* Keep the sidebar window label in step with the tracking period after saves, imports, or sync. */
+function updateSeasonStrip() {
+  const el = document.querySelector('[data-season-label]');
+  if (el) el.textContent = seasonRangeLabel().toUpperCase();
+}
 function updatePendingBadges() {
   const n = pendingCount();
   document.querySelectorAll('[data-pending-badge]').forEach(el => {
@@ -352,7 +357,7 @@ function filterBar(keys, summary) {
   if (keys.includes('period')) {
     parts.push(filterSelect('period', 'Period', 'calendar', [], f.period, [
       { label: 'Season', items: SEASON_PERIOD_ORDER.map(id => ({ v: id, l: PERIODS[id].label })) },
-      { label: 'Month (2026)', items: MONTH_PERIOD_ORDER.map(id => ({ v: id, l: PERIODS[id].label })) }
+      { label: `Months (${MONTH_PERIOD_ORDER.length})`, items: MONTH_PERIOD_ORDER.map(id => ({ v: id, l: PERIODS[id].label })) }
     ]));
   }
   if (keys.includes('category')) {
@@ -411,11 +416,13 @@ function niceMax(v) {
 }
 
 /**
- * Build a 12-month bar + line chart.
+ * Build a bar + line chart for the months in the tracking window.
  * series: monthlySeries() rows, catId: 'all' or a category id, period controls dimming.
+ * The chart keeps all months in view (13 in Dec 2026 – Dec 2027, more after extension).
  */
 function buildChart(series, catId, period, opts) {
   const o = opts || {};
+  if (!series || !series.length) return '';
   const cat = catId !== 'all' ? CATEGORIES[catId] : null;
   const color = cat ? cat.color : '#ffb31f';
   const lineColor = cat ? '#ffe27a' : '#22e4ff';
@@ -425,8 +432,8 @@ function buildChart(series, catId, period, opts) {
   const values = series.map(s => Math.max(0, s.value));
   const max = niceMax(Math.max(...values, 0));
   const active = (PERIODS[period] || PERIODS.ytd).activeMonths || [];
-  const stepX = plotW / 12;
-  const barW = Math.min(42, stepX * 0.5);
+  const stepX = plotW / series.length;
+  const barW = Math.min(42, stepX * 0.52);
   const baseY = T + plotH;
   const peakIndex = values.reduce((best, v, i) => (v > values[best] ? i : best), 0);
   const uid = catId || 'all';
@@ -477,9 +484,16 @@ function buildChart(series, catId, period, opts) {
       <circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${on ? 3.8 : 2.2}" fill="#07121f" stroke="${lineColor}" stroke-width="2.2" class="chart-dot${on ? '' : ' is-out'}"/>
     </g>`;
   }).join('');
+  /* Keep month labels readable as the window grows: thin them after 24 months and
+     print the year under the first month and under every January. */
+  const labelEvery = series.length <= 24 ? 1 : Math.ceil(series.length / 24);
   const labels = series.map((s, i) => {
+    if (labelEvery > 1 && i % labelEvery !== 0 && i !== series.length - 1) return '';
     const cx = L + stepX * (i + 0.5);
-    return `<text x="${cx.toFixed(1)}" y="${H - 13}" text-anchor="middle" class="chart-xlabel${active.includes(i) ? '' : ' is-out'}">${s.label}</text>`;
+    const outCls = active.includes(i) ? '' : ' is-out';
+    const showYear = i === 0 || s.monthNum === 1;
+    return `<text x="${cx.toFixed(1)}" y="${showYear ? H - 15 : H - 13}" text-anchor="middle" class="chart-xlabel${outCls}">${esc(s.label)}</text>` +
+      (showYear ? `<text x="${cx.toFixed(1)}" y="${H - 3}" text-anchor="middle" class="chart-xlabel${outCls}" font-size="8.5" opacity=".72">${s.year}</text>` : '');
   }).join('');
   const hits = series.map((s, i) => {
     const x = L + stepX * i;
@@ -723,6 +737,15 @@ function employeeOptionsHTML(selected) {
   return list.map(e => `<option value="${esc(e.id)}"${e.id === selected ? ' selected' : ''}>${esc(e.name)} · S${e.shift} · ${esc(e.role)}</option>`).join('');
 }
 
+/* Wins can be dated inside the tracking window and never in the future. */
+function winDateBounds() {
+  const min = seasonStartISO();
+  const end = seasonEndISO();
+  const max = TODAY_ISO < end ? TODAY_ISO : end;
+  const value = TODAY_ISO < min ? TODAY_ISO : (TODAY_ISO > max ? max : TODAY_ISO);
+  return { min, max, value };
+}
+
 function openWinModal(opts) {
   const o = opts || {};
   if (!Store.state.employees.length) {
@@ -734,6 +757,7 @@ function openWinModal(opts) {
   if (!CATEGORIES[catId]) catId = 'ftw';
   const empId = o.employeeId || '';
   const cat = CATEGORIES[catId];
+  const dateBounds = winDateBounds();
   const html = `
     <div class="modal-head">
       <span class="modal-head__ico">${icon('bolt')}</span>
@@ -754,7 +778,7 @@ function openWinModal(opts) {
             </label>
             <label class="field">
               <span class="field__label">Date</span>
-              <input class="input" type="date" name="date" id="winDate" value="${TODAY_ISO}" min="${SEASON}-01-01" max="${TODAY_ISO}" required>
+              <input class="input" type="date" name="date" id="winDate" value="${dateBounds.value}" min="${dateBounds.min}" max="${dateBounds.max}" required>
             </label>
           </div>
           <div class="field">
@@ -855,7 +879,10 @@ function submitWinForm(form) {
   if (!cat) return showFormError('winError', 'Choose a category for this win.');
   if (!Number.isFinite(rawVal) || rawVal <= 0) return showFormError('winError', 'Enter a quantity greater than zero.');
   if (rawVal > 100000) return showFormError('winError', 'That quantity is too large. Check the number and try again.');
-  if (!date || date < `${SEASON}-01-01` || date > TODAY_ISO) return showFormError('winError', `Choose a date between Jan 1, 2026 and ${fmtDate(TODAY_ISO)}.`);
+  const bounds = winDateBounds();
+  if (!date) return showFormError('winError', 'Choose the date of this win.');
+  if (bounds.min > bounds.max) return showFormError('winError', `The tracking window opens ${fmtDate(bounds.min)}. Wins can be dated from that day.`);
+  if (date < bounds.min || date > bounds.max) return showFormError('winError', `Choose a date between ${fmtDate(bounds.min)} and ${fmtDate(bounds.max)}.`);
   if (note.length > 180) return showFormError('winError', 'Keep the win note to 180 characters or fewer.');
   const value = normalizeValue(categoryId, rawVal);
   const points = calcPoints(categoryId, value);
@@ -1017,7 +1044,7 @@ function profileDrawerHTML(emp) {
   return `
     <div class="drawer-head" style="--c:${sm.color};--c-rgb:${sm.rgb}">
       <button type="button" class="icon-btn drawer-close" data-action="close-drawer" aria-label="Close profile" data-drawer-autofocus>${icon('x')}</button>
-      <span class="eyebrow">PERSON PROFILE // SEASON 2026</span>
+      <span class="eyebrow">PERSON PROFILE // ${esc(seasonRangeLabel().toUpperCase())}</span>
       <div class="pd-identity">
         ${avatar(emp, 'xl')}
         <div class="pd-identity__text">
@@ -1029,7 +1056,7 @@ function profileDrawerHTML(emp) {
     </div>
     <div class="drawer-body">
       <div class="pd-stats">
-        <div><span>Strive Points</span><strong>${fmtInt(totalPoints)}</strong><small>2026 season</small></div>
+        <div><span>Strive Points</span><strong>${fmtInt(totalPoints)}</strong><small>${esc(seasonRangeLabel())}</small></div>
         <div><span>Approved Wins</span><strong>${fmtInt(stats.sum.wins)}</strong><small>${stats.pendingCount} waiting in my inbox</small></div>
         <div><span>Avg / Win</span><strong>${stats.sum.wins ? fmtInt(totalPoints / stats.sum.wins) : '0'}</strong><small>points per win</small></div>
       </div>
@@ -1174,7 +1201,7 @@ function printQrPoster() {
     </ol>
     <div class="cats">Overtime Days · Flow-to-Work · Work Orders Submitted · Maintenance Orders Completed · RedZone Comments</div>
     <div class="url">${esc(QR_TARGET)}</div>
-    <div class="foot">My tracker · Season 2026</div>
+    <div class="foot">My tracker · ${esc(seasonRangeLabel())}</div>
   </div></body></html>`);
   doc.close();
   let fired = false;
@@ -1232,7 +1259,8 @@ async function checkQrSubmissions(manual) {
           const sent = new Date(row.created_at);
           /* Use the local calendar day of the send, not the UTC day. */
           let date = isNaN(sent.getTime()) ? TODAY_ISO : localISODate(sent);
-          if (date > TODAY_ISO || date < `${SEASON}-01-01`) date = TODAY_ISO;
+          const qb = winDateBounds();
+          if (date > qb.max || date < qb.min) date = qb.value;
           s.wins.push({
             id: winId, employeeId: emp.id, categoryId: cat.id, value, points,
             note: String(row.note || '').trim().slice(0, 240), date, status: 'pending', source: 'qr',
@@ -1441,6 +1469,9 @@ function handleInternalLink(e, link) {
    ============================================================ */
 function renderPage(opts) {
   const o = opts || {};
+  /* A saved period can disappear when the tracking window changes; fall back to Full Season. */
+  if (!hasPeriod(App.filters.period)) { App.filters.period = 'ytd'; saveFilters(); }
+  updateSeasonStrip();
   const page = document.body.dataset.page || 'command';
   const main = document.getElementById('main');
   if (!main) return;
@@ -1673,7 +1704,7 @@ function bindGlobalEvents() {
     if (!row) { tip.hidden = true; return; }
     const cat = App.chart.catId !== 'all' ? CATEGORIES[App.chart.catId] : null;
     const valueText = cat ? `${fmtValue(cat.id, row.value)} ${cat.unit}` : `${fmtInt(row.points)} pts`;
-    tip.innerHTML = `<div class="chart-tip__head"><span>${row.label} ${SEASON}</span><strong>${valueText}</strong></div>
+    tip.innerHTML = `<div class="chart-tip__head"><span>${esc(row.shortFull || (row.label + ' ' + row.year))}</span><strong>${valueText}</strong></div>
       <div class="chart-tip__row">${cat ? `<span>${fmtInt(row.points)} Strive Points</span>` : `<span>${fmtCompact(row.value)} pts</span>`}<span>${row.wins} approved win${row.wins === 1 ? '' : 's'}</span></div>`;
     tip.hidden = false;
     const wr = wrap.getBoundingClientRect();
@@ -1750,7 +1781,7 @@ function authGateHTML(o) {
     <div class="auth-gate__panel" role="dialog" aria-modal="true" aria-label="Sign in">
       <div class="auth-gate__brand">
         <span class="auth-gate__badge"><img src="assets/img/mascot-badge.webp" width="64" height="64" alt="" decoding="async"></span>
-        <span class="auth-gate__brandtxt"><span class="auth-gate__kicker">BUILDING 1195 · SEASON 2026</span><span class="auth-gate__wordmark">THRIVE TO <b>STRIVE 95</b></span></span>
+        <span class="auth-gate__brandtxt"><span class="auth-gate__kicker">BUILDING 1195 · ${esc(seasonRangeLabel().toUpperCase())}</span><span class="auth-gate__wordmark">THRIVE TO <b>STRIVE 95</b></span></span>
       </div>
       <div class="auth-gate__head">
         <span class="auth-gate__lock">${icon('lock')}</span>

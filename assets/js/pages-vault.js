@@ -104,7 +104,7 @@ TTS.pages.metrics = function renderMetrics() {
   /* Chart + contributors */
   const chart = chartCardHTML({
     series, catId: metricId, period: scope.period,
-    kicker: '12-MONTH PULSE', title: 'Metric Momentum'
+    kicker: `${PERIOD_MONTHS.length}-MONTH PULSE`, title: 'Metric Momentum'
   });
 
   const maxVal = leaders.length ? leaders[0].value : 1;
@@ -441,7 +441,7 @@ TTS.pages.roster = function renderRoster() {
     ? `<section class="crew-grid" aria-label="People">${cards}</section>`
     : allEmployees.length
       ? `<section class="panel">${emptyState('search', 'No people match those filters', 'Try a different name, shift, or designation.', `<button type="button" class="btn btn--ghost btn--sm" data-action="roster-clear-filters">${icon('rotateCcw')}<span>Clear filters</span></button>`)}</section>`
-      : `<section class="panel">${emptyState('users', 'No one on my tracker yet', 'Add yourself first, then add anyone whose wins I record, to start the 2026 season.', `<button type="button" class="btn btn--gold btn--sm" data-action="open-add-employee">${icon('userPlus')}<span>Add first person</span></button>`)}</section>`;
+      : `<section class="panel">${emptyState('users', 'No one on my tracker yet', 'Add yourself first, then add anyone whose wins I record, to start the season.', `<button type="button" class="btn btn--gold btn--sm" data-action="open-add-employee">${icon('userPlus')}<span>Add first person</span></button>`)}</section>`;
 
   const legend = `<div class="role-legend">
     ${ROLE_ORDER.map(r => { const rm = ROLES[r]; return `<div class="role-legend__item" style="--c:${rm.color};--c-rgb:${rm.rgb}"><span class="role-legend__ico">${icon(rm.icon)}</span><div><strong>${esc(r)}</strong><span>${esc(rm.desc)}</span></div></div>`; }).join('')}
@@ -476,13 +476,11 @@ TTS.pages.awards = function renderAwards() {
   const champion = lb[0] && lb[0].points > 0 ? lb[0] : null;
   const runnerUp = lb[1] && lb[1].points > 0 ? lb[1] : null;
   const third = lb[2] && lb[2].points > 0 ? lb[2] : null;
-  const championLabel = periodId === 'ytd' ? '2026 Season Champion'
+  const championLabel = periodId === 'ytd' ? 'Full Season Champion'
     : periodId === 'all' ? 'All-Time Champion'
-    : periodId === 'q4' ? 'Q4 2026 Champion'
     : `${period.label} Champion`;
-  const championLine = periodId === 'ytd' ? 'The neon standard of Building 1195 for the 2026 season.'
+  const championLine = periodId === 'ytd' ? `The neon standard of Building 1195 for the ${seasonRangeLongLabel()} season.`
     : periodId === 'all' ? 'The all-time standard of Building 1195 across every metric and shift.'
-    : periodId === 'q4' ? 'Owned the fourth quarter across every metric and shift.'
     : `Owned ${period.label} across every metric and shift.`;
   const activePeople = lb.filter(r => r.wins > 0).length;
 
@@ -490,7 +488,7 @@ TTS.pages.awards = function renderAwards() {
     eyebrow: 'HALL OF FAME // LEGENDS OF BUILDING 1195',
     tone: 'gold',
     title: 'Hall of Fame',
-    desc: 'Champions are earned on the floor and confirmed by approved wins. Pick the full season, a quarter, or any single month to crown the overall champion, category leaders, role MVPs, and the top shift.',
+    desc: 'Champions are earned on the floor and confirmed by approved wins. Pick the full season, or any single month in the window, to crown the overall champion, category leaders, role MVPs, and the top shift.',
     actions: `<button type="button" class="btn btn--gold" data-action="open-win">${icon('plus')}<span>Log a Win</span></button>`
   });
 
@@ -601,26 +599,25 @@ TTS.pages.awards = function renderAwards() {
     </div>
   </section>`;
 
-  /* Monthly roll of honor */
-  const monthRows = MONTH_LABELS.map((label, m) => {
-    const mm = String(m + 1).padStart(2, '0');
+  /* Monthly roll of honor: every month in the tracking window, with its year */
+  const monthRows = PERIOD_MONTHS.map((pm, i) => {
     const totals = new Map();
     Store.state.wins.forEach(w => {
-      if (w.status !== 'approved' || !w.date.startsWith(`${SEASON}-${mm}-`)) return;
+      if (w.status !== 'approved' || !String(w.date || '').startsWith(pm.ym + '-')) return;
       const cur = totals.get(w.employeeId) || { employeeId: w.employeeId, points: 0, wins: 0 };
       cur.points += w.points; cur.wins += 1;
       totals.set(w.employeeId, cur);
     });
     const rows = [...totals.values()].filter(r => emps[r.employeeId]).map(r => Object.assign({ employee: emps[r.employeeId] }, r));
     rows.sort((a, b) => b.points - a.points || b.wins - a.wins || a.employee.name.localeCompare(b.employee.name));
-    return { m, key: MONTH_KEYS[m], label, top: rows[0] || null };
+    return { i, key: pm.ym, label: pm.label, year: pm.year, full: pm.full, top: rows[0] || null };
   });
   const inPeriodMonths = period.activeMonths;
   const roll = `<section class="panel honor-roll">
-    ${sectionHead('MONTH BY MONTH', '2026 Roll of Honor', `<span class="head-hint">${icon('calendar')}Each month’s points leader</span>`)}
+    ${sectionHead('MONTH BY MONTH', 'Roll of Honor', `<span class="head-hint">${icon('calendar')}${esc(seasonRangeLabel())} · each month’s points leader</span>`)}
     <div class="honor-roll__grid">
-      ${monthRows.map(row => `<div class="roll-item${inPeriodMonths.includes(row.m) ? ' is-in' : ''}${periodId === row.key ? ' is-sel' : ''}">
-        <button type="button" class="roll-month roll-month--btn" data-action="pick-period" data-period="${row.key}" title="Track ${row.label} 2026 on the boards">${row.label}<small>2026</small></button>
+      ${monthRows.map(row => `<div class="roll-item${inPeriodMonths.includes(row.i) ? ' is-in' : ''}${periodId === row.key ? ' is-sel' : ''}">
+        <button type="button" class="roll-month roll-month--btn" data-action="pick-period" data-period="${row.key}" title="Track ${esc(row.full)} on the boards">${esc(row.label)}<small>${row.year}</small></button>
         ${row.top ? `<button type="button" class="roll-winner" data-action="open-profile" data-id="${esc(row.top.employee.id)}">
             ${avatar(row.top.employee, 'xs')}
             <span><strong>${esc(shortName(row.top.employee.name))}</strong><small>${row.top.wins} win${row.top.wins === 1 ? '' : 's'}</small></span>

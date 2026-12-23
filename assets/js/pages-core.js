@@ -18,9 +18,11 @@ function chartCardHTML(cfg) {
   cfg.series.forEach(s => { if (s.value > peak.value) peak = s; });
   const period = PERIODS[cfg.period] || PERIODS.ytd;
   const dimmed = cfg.period !== 'ytd' && cfg.period !== 'all';
+  const windowNote = `All ${PERIOD_MONTHS.length} months of the tracking window (${esc(seasonRangeLabel())}).`;
+  const highlightNote = `${esc(period.kind === 'month' ? period.label : period.short)} is highlighted; other months are shown for context.`;
   const meta = cfg.meta || (cat
-    ? `Monthly approved ${esc(cat.name)} (${esc(unit)}). ${dimmed ? period.short + ' is highlighted; other months are shown for context.' : 'All twelve months of the 2026 season.'}`
-    : `Monthly Strive Points across all five metrics. ${dimmed ? period.short + ' is highlighted; other months are shown for context.' : 'All twelve months of the 2026 season.'}`);
+    ? `Monthly approved ${esc(cat.name)} (${esc(unit)}). ${dimmed ? highlightNote : windowNote}`
+    : `Monthly Strive Points across all five metrics. ${dimmed ? highlightNote : windowNote}`);
   const right = cfg.right || `<span class="chart-pill"${cat ? ` style="--c:${cat.color};--c-rgb:${cat.rgb}"` : ''}>${icon(cat ? cat.icon : 'sparkles')}${cat ? esc(cat.short) : 'Strive Points'}</span>`;
   return `<section class="panel chart-panel">
     ${sectionHead(cfg.kicker || 'SEASON MOMENTUM', cfg.title || 'Momentum Curve', right)}
@@ -32,7 +34,7 @@ function chartCardHTML(cfg) {
         <span><i class="lg-line"${cat ? ` style="background:#ffe27a"` : ''}></i>Trend line</span>
         ${dimmed ? `<span><i class="lg-out"></i>Outside selected period</span>` : ''}
       </div>
-      <div class="chart-peak">${icon('flame')} Peak: <strong>${peak.label} · ${cat ? fmtValue(cat.id, peak.value) + ' ' + esc(cat.unit) : fmtInt(peak.points) + ' pts'}</strong></div>
+      <div class="chart-peak">${icon('flame')} Peak: <strong>${esc(peak.shortFull || peak.label)} · ${cat ? fmtValue(cat.id, peak.value) + ' ' + esc(cat.unit) : fmtInt(peak.points) + ' pts'}</strong></div>
     </div>
   </section>`;
 }
@@ -66,7 +68,7 @@ TTS.pages.command = function renderCommand() {
     <div class="hero__copy">
       <div class="hero__chips">
         <span class="live-chip"><i></i>MY TRACKER</span>
-        <span class="hero-chip">SEASON 2026</span>
+        <span class="hero-chip">SEASON · ${esc(seasonRangeLabel().toUpperCase())}</span>
         <span class="hero-chip">BUILDING 1195</span>
         <span class="hero-chip">EST. 1995</span>
       </div>
@@ -205,7 +207,7 @@ TTS.pages.command = function renderCommand() {
 
   /* Month by Month tracker (all five categories, follows shift and designation filters) */
   const curMonthKey = currentMonthPeriodId();
-  const monthSeries = scope.category === 'all' ? series : monthlySeries({ category: 'all', shift: scope.shift, role: scope.role });
+  const monthSeries = monthlySeries({ category: 'all', shift: scope.shift, role: scope.role });
   const monthTotals = { wins: sum(monthSeries, r => r.wins), points: sum(monthSeries, r => r.points), metrics: {} };
   CATEGORY_ORDER.forEach(id => { monthTotals.metrics[id] = sum(monthSeries, r => r.metrics[id].value); });
   const peakMonth = monthSeries.reduce((best, r) => (r.points > best.points ? r : best), monthSeries[0]);
@@ -215,8 +217,9 @@ TTS.pages.command = function renderCommand() {
   if (scope.shift !== 'all') monthScopeBits.push('Shift ' + scope.shift);
   if (scope.role !== 'all') monthScopeBits.push(scope.role);
   const monthScopeText = monthScopeBits.length ? ' · ' + esc(monthScopeBits.join(' · ')) : '';
-  const monthTotalLabel = monthScopeBits.length ? 'Season total' + monthScopeText : '2026 season total';
-  const monthMetaText = `Approved wins grouped by month${monthScopeText}${scope.category !== 'all' ? ' · all five categories (Category only highlights a column)' : ''}. Click a month to track it on every board. Points use my current values.${period.kind === 'month' ? ' Showing <strong>' + esc(period.label) + '</strong> on the boards.' : ''}`;
+  const monthTotalLabel = 'Season total' + monthScopeText;
+  const windowEnded = TODAY_ISO > PERIODS.ytd.end;
+  const monthMetaText = `Approved wins grouped by month${monthScopeText} · ${esc(seasonRangeLabel())}${scope.category !== 'all' ? ' · all five categories (Category only highlights a column)' : ''}. Click a month to track it on every board. Points use my current values.${period.kind === 'month' ? ' Showing <strong>' + esc(period.label) + '</strong> on the boards.' : ''}${windowEnded ? ` <span class="month-ended">The window ended ${esc(fmtDate(PERIODS.ytd.end))}. <a href="data.html#period">Add the next month</a> in Data Vault to keep tracking.</span>` : ''}`;
   const jumpPeriod = curMonthKey ? (scope.period === curMonthKey ? 'ytd' : curMonthKey) : (scope.period === 'ytd' ? '' : 'ytd');
   const jumpLabel = jumpPeriod && jumpPeriod === curMonthKey ? 'This month' : 'Full season';
   const monthRowsHTML = monthSeries.map(r => {
@@ -224,9 +227,10 @@ TTS.pages.command = function renderCommand() {
     const isCur = !!curMonthKey && r.key === curMonthKey;
     return `<tr class="month-row${isSel ? ' is-sel' : ''}${isCur ? ' is-current' : ''}">
       <td>
-        <button type="button" class="month-pick" data-action="pick-period" data-period="${r.key}" aria-pressed="${isSel}" title="Track ${esc(MONTH_NAMES[r.m])} ${SEASON} on every board">
-          <strong>${esc(MONTH_NAMES[r.m])}</strong>
-          ${isCur ? '<span class="month-now">This month</span>' : `<small>${SEASON}</small>`}
+        <button type="button" class="month-pick" data-action="pick-period" data-period="${r.key}" aria-pressed="${isSel}" title="Track ${esc(r.full)} on every board">
+          <strong>${esc(r.name)}</strong>
+          <small>${r.year}</small>
+          ${isCur ? '<span class="month-now">This month</span>' : ''}
         </button>
       </td>
       <td class="num">${fmtInt(r.wins)}</td>
@@ -251,13 +255,13 @@ TTS.pages.command = function renderCommand() {
           </tr></tfoot>
         </table>
       </div>`
-    : emptyState('calendar', 'No monthly totals yet', 'Log a win and approve wins to fill in each month of 2026.');
+    : emptyState('calendar', 'No monthly totals yet', `Log a win and approve wins to fill in each month of the tracking window (${esc(seasonRangeLabel())}).`);
   const monthPanel = `<section class="panel table-panel month-panel" id="months">
-    ${sectionHead('2026 MONTH TRACKER', 'Month by Month', jumpPeriod ? `<button type="button" class="btn btn--ghost btn--sm month-jump" data-action="pick-period" data-period="${jumpPeriod}">${icon('calendar')}<span>${jumpLabel}</span></button>` : '')}
+    ${sectionHead('MONTH TRACKER · ' + esc(seasonRangeLabel().toUpperCase()), 'Month by Month', jumpPeriod ? `<button type="button" class="btn btn--ghost btn--sm month-jump" data-action="pick-period" data-period="${jumpPeriod}">${icon('calendar')}<span>${jumpLabel}</span></button>` : '')}
     <p class="month-meta chart-meta">${icon('info')} ${monthMetaText}</p>
     ${monthTableHTML}
     <div class="table-foot">
-      <span>${icon('flame')} Peak month: <strong>${peakMonth.points > 0 ? esc(peakMonth.label) + ' · ' + fmtInt(peakMonth.points) + ' pts' : '—'}</strong></span>
+      <span>${icon('flame')} Peak month: <strong>${peakMonth.points > 0 ? esc(peakMonth.full) + ' · ' + fmtInt(peakMonth.points) + ' pts' : '—'}</strong></span>
       <span>${activeMonthCount ? activeMonthCount + ' active month' + (activeMonthCount === 1 ? '' : 's') + ' · ' + fmtInt(avgMonthPts) + ' avg pts per active month' : 'No active months yet'}</span>
     </div>
   </section>`;
@@ -287,7 +291,7 @@ TTS.pages.command = function renderCommand() {
     <div class="lb-head"><span>#</span><span></span><span>Person</span><span>Shift</span><span>Wins</span><span>${cat ? esc(cat.short) : 'Points'}</span><span></span></div>
     <div class="lb-list">${lbRows || (Store.state.employees.length
       ? emptyState('trophy', 'No people in view', 'Try a wider shift or designation filter.')
-      : emptyState('users', 'No people yet', 'Add yourself first, then anyone else you track, to start the 2026 season.', `<button type="button" class="btn btn--gold btn--sm" data-action="open-add-employee">${icon('userPlus')}<span>Add Person</span></button>`))}</div>
+      : emptyState('users', 'No people yet', 'Add yourself first, then anyone else you track, to start the season.', `<button type="button" class="btn btn--gold btn--sm" data-action="open-add-employee">${icon('userPlus')}<span>Add Person</span></button>`))}</div>
   </section>`;
 
   /* Champion spotlight */
@@ -405,7 +409,7 @@ TTS.pages.command = function renderCommand() {
     </div>
     <footer class="page-foot">
       <span>${brandMark(22)} Thrive To Strive 95 · My Tracker</span>
-      <span>Season 2026 · <a href="data.html#values">Category values</a> · <a href="data.html">Data Vault</a></span>
+      <span>Season · ${esc(seasonRangeLabel())} · <a href="data.html#values">Category values</a> · <a href="data.html">Data Vault</a></span>
     </footer>
   </div>`;
 };
@@ -457,7 +461,7 @@ TTS.pages.leaderboard = function renderLeaderboard() {
   }).join('')}</section>` : '';
 
   const emptyRow = !lb.length
-    ? `<tr><td colspan="11">${emptyState('users', 'No people yet', 'The tracker starts fresh with no names. Add yourself first to open the 2026 season.', `<button type="button" class="btn btn--gold btn--sm" data-action="open-add-employee">${icon('userPlus')}<span>Add Person</span></button>`)}</td></tr>`
+    ? `<tr><td colspan="11">${emptyState('users', 'No people yet', 'The tracker starts fresh with no names. Add yourself first to open the season.', `<button type="button" class="btn btn--gold btn--sm" data-action="open-add-employee">${icon('userPlus')}<span>Add Person</span></button>`)}</td></tr>`
     : `<tr><td colspan="11">${emptyState('search', 'No people match that search', 'Try a different name, designation, or shift.', `<button type="button" class="btn btn--ghost btn--sm" data-action="clear-lb-search">Clear search</button>`)}</td></tr>`;
   const rowsHTML = filtered.length ? filtered.map(r => `<tr class="lb-tr${r.rank <= 3 ? ' is-top' : ''}">
       <td><span class="rank-pill rank-pill--${r.rank <= 3 ? r.rank : 'n'}">${r.rank}</span></td>

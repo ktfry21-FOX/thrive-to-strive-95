@@ -1,6 +1,5 @@
 /* Thrive To Strive 95 — domain model, scoring and calculations.
    Tracker data is stored in Supabase (see cloud-sync.js). Nothing is saved in this browser. */
-const SEASON = 2026;
 function localISODate(d) {
   const dt = d || new Date();
   return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
@@ -58,37 +57,123 @@ const SHIFT_META = {
 
 const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-const MONTH_KEYS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
-const SEASON_PERIOD_ORDER = ['ytd', 'q4', 'all'];
-const MONTH_PERIOD_ORDER = MONTH_KEYS.slice();
 
-function monthEndISO(monthNum) {
-  const last = new Date(SEASON, monthNum, 0).getDate();
-  return `${SEASON}-${String(monthNum).padStart(2, '0')}-${String(last).padStart(2, '0')}`;
+/* Tracking window. The owner sets it in Data Vault → Tracking Period and can add one
+   month at a time after the last month ends. Default: December 2026 → December 2027. */
+const DEFAULT_PERIOD = { start: '2026-12', end: '2027-12' };
+const MIN_PERIOD_YM = '2020-01';
+const MAX_PERIOD_YM = '2099-12';
+const MAX_PERIOD_MONTHS = 60;
+
+function ymIndex(ym) {
+  const m = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(String(ym || ''));
+  if (!m) return NaN;
+  return Number(m[1]) * 12 + (Number(m[2]) - 1);
+}
+function ymFromIndex(i) {
+  const year = Math.floor(i / 12);
+  const month = (i % 12) + 1;
+  return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}`;
+}
+function addMonthsYM(ym, delta) { return ymFromIndex(ymIndex(ym) + delta); }
+function monthMetaFromYM(ym) {
+  const idx = ymIndex(ym);
+  const year = Math.floor(idx / 12);
+  const monthNum = (idx % 12) + 1;
+  const m = monthNum - 1;
+  return {
+    ym, key: ym, year, monthNum, m,
+    label: MONTH_LABELS[m], name: MONTH_NAMES[m],
+    full: `${MONTH_NAMES[m]} ${year}`, shortFull: `${MONTH_LABELS[m]} ${year}`
+  };
+}
+/* Any window is clamped to the allowed years and to MAX_PERIOD_MONTHS months. */
+function sanitizePeriod(raw) {
+  const minI = ymIndex(MIN_PERIOD_YM), maxI = ymIndex(MAX_PERIOD_YM);
+  let si = raw && typeof raw === 'object' ? ymIndex(raw.start) : NaN;
+  let ei = raw && typeof raw === 'object' ? ymIndex(raw.end) : NaN;
+  if (!Number.isFinite(si) || si < minI || si > maxI) si = ymIndex(DEFAULT_PERIOD.start);
+  if (!Number.isFinite(ei) || ei < minI || ei > maxI) ei = ymIndex(DEFAULT_PERIOD.end);
+  if (ei < si) ei = si;
+  if (ei - si + 1 > MAX_PERIOD_MONTHS) ei = si + MAX_PERIOD_MONTHS - 1;
+  return { start: ymFromIndex(si), end: ymFromIndex(ei) };
+}
+function lastDayOfMonth(ym) {
+  const idx = ymIndex(ym);
+  const year = Math.floor(idx / 12);
+  const month = (idx % 12) + 1;
+  const last = new Date(year, month, 0).getDate();
+  return `${ym}-${String(last).padStart(2, '0')}`;
+}
+function monthRangeLabel(range) {
+  const r = sanitizePeriod(range);
+  const a = monthMetaFromYM(r.start), b = monthMetaFromYM(r.end);
+  return `${a.shortFull} – ${b.shortFull}`;
+}
+function monthRangeLongLabel(range) {
+  const r = sanitizePeriod(range);
+  const a = monthMetaFromYM(r.start), b = monthMetaFromYM(r.end);
+  return `${a.full} – ${b.full}`;
+}
+function periodMonthCount(range) {
+  const r = sanitizePeriod(range);
+  return ymIndex(r.end) - ymIndex(r.start) + 1;
 }
 
-/* Periods: whole-season ranges plus each calendar month of 2026.
-   Every target is the yearly target scaled by time: Q4 = 3/12, a month = 1/12. */
-const PERIODS = {
-  ytd: { id: 'ytd', kind: 'range', label: 'YTD 2026', short: 'YTD', start: '2026-01-01', end: '2026-12-31', activeMonths: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], targetFactor: 1 },
-  q4: { id: 'q4', kind: 'range', label: 'Q4 2026', short: 'Q4', start: '2026-10-01', end: '2026-12-31', activeMonths: [9, 10, 11], targetFactor: 0.25 },
-  all: { id: 'all', kind: 'range', label: 'All Time', short: 'All', start: '0000-01-01', end: '9999-12-31', activeMonths: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], targetFactor: 1 }
-};
-MONTH_KEYS.forEach((key, i) => {
-  const m = i + 1;
-  PERIODS[key] = {
-    id: key, kind: 'month',
-    label: `${MONTH_NAMES[i]} ${SEASON}`, short: MONTH_LABELS[i],
-    start: `${SEASON}-${String(m).padStart(2, '0')}-01`, end: monthEndISO(m),
-    activeMonths: [i], targetFactor: 1 / 12
+/* PERIODS is rebuilt from the tracking window whenever tracker data changes.
+   'ytd' is the Full Season range (kept as the id for saved views), 'all' is All Time,
+   and every month in the window uses its own id: 'YYYY-MM' (for example '2026-12').
+   Every target is the yearly target scaled by time: a month = 1/12, Full Season = months/12. */
+const PERIODS = {};
+let PERIOD_MONTHS = [];
+let PERIOD_MONTH_INDEX = new Map();
+let SEASON_PERIOD_ORDER = ['ytd', 'all'];
+let MONTH_PERIOD_ORDER = [];
+
+function rebuildPeriods(range) {
+  const r = sanitizePeriod(range || activePeriodRange());
+  const si = ymIndex(r.start), ei = ymIndex(r.end);
+  PERIOD_MONTHS = [];
+  for (let i = si; i <= ei; i++) PERIOD_MONTHS.push(monthMetaFromYM(ymFromIndex(i)));
+  PERIOD_MONTH_INDEX = new Map(PERIOD_MONTHS.map((pm, i) => [pm.ym, i]));
+  Object.keys(PERIODS).forEach(k => delete PERIODS[k]);
+  const allIdx = PERIOD_MONTHS.map((_, i) => i);
+  const n = PERIOD_MONTHS.length;
+  PERIODS.ytd = {
+    id: 'ytd', kind: 'range', label: 'Full Season', short: 'Season',
+    start: `${r.start}-01`, end: lastDayOfMonth(r.end),
+    activeMonths: allIdx, targetFactor: n / 12, monthCount: n, rangeLabel: monthRangeLabel(r)
   };
-});
+  PERIOD_MONTHS.forEach((pm, i) => {
+    PERIODS[pm.ym] = {
+      id: pm.ym, kind: 'month', label: pm.full, short: pm.label,
+      start: `${pm.ym}-01`, end: lastDayOfMonth(pm.ym),
+      activeMonths: [i], targetFactor: 1 / 12,
+      ym: pm.ym, year: pm.year, monthNum: pm.monthNum
+    };
+  });
+  PERIODS.all = {
+    id: 'all', kind: 'range', label: 'All Time', short: 'All',
+    start: '0000-01-01', end: '9999-12-31',
+    activeMonths: allIdx, targetFactor: 1, monthCount: n
+  };
+  SEASON_PERIOD_ORDER = ['ytd', 'all'];
+  MONTH_PERIOD_ORDER = PERIOD_MONTHS.map(pm => pm.ym);
+}
+function activePeriodRange() {
+  return sanitizePeriod(Store && Store.state && Store.state.settings ? Store.state.settings.period : null);
+}
+function seasonRangeLabel() { return monthRangeLabel(activePeriodRange()); }
+function seasonRangeLongLabel() { return monthRangeLongLabel(activePeriodRange()); }
+function seasonStartISO() { return `${activePeriodRange().start}-01`; }
+function seasonEndISO() { return lastDayOfMonth(activePeriodRange().end); }
 /* Own keys only, so values like "constructor" never pass as a period. */
 function hasPeriod(periodId) { return typeof periodId === 'string' && Object.prototype.hasOwnProperty.call(PERIODS, periodId); }
-/* The current month key, or null when the clock is outside the 2026 season. */
+/* The current month id ('YYYY-MM'), or null when the clock is outside the tracking window. */
 function currentMonthPeriodId() {
   const d = new Date();
-  return d.getFullYear() === SEASON ? MONTH_KEYS[d.getMonth()] : null;
+  const ym = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  return PERIOD_MONTH_INDEX.has(ym) ? ym : null;
 }
 
 /* Annual targets (in each metric's own unit) and points per unit.
@@ -149,13 +234,13 @@ function makeEmptyData() {
   const now = new Date().toISOString();
   return {
     version: 3,
-    meta: { app: 'Thrive To Strive 95', building: '1195', season: SEASON, createdAt: now, updatedAt: now },
-    settings: { targets: Object.assign({}, DEFAULT_TARGETS), rates: Object.assign({}, DEFAULT_RATES) },
+    meta: { app: 'Thrive To Strive 95', building: '1195', season: Number(DEFAULT_PERIOD.start.slice(0, 4)), createdAt: now, updatedAt: now },
+    settings: { targets: Object.assign({}, DEFAULT_TARGETS), rates: Object.assign({}, DEFAULT_RATES), period: Object.assign({}, DEFAULT_PERIOD) },
     employees: [],
     wins: [],
     activity: [{
       id: 'a-' + Date.now().toString(36) + '-init', type: 'system',
-      text: 'Season 2026 tracker created for Building 1195', ts: now
+      text: 'Tracker created for Building 1195', ts: now
     }]
   };
 }
@@ -178,11 +263,12 @@ function normalizeData(raw) {
   }
   const data = JSON.parse(JSON.stringify(raw));
   data.version = 3;
-  data.meta = Object.assign({ app: 'Thrive To Strive 95', building: '1195', season: SEASON, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }, data.meta || {});
+  data.meta = Object.assign({ app: 'Thrive To Strive 95', building: '1195', createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() }, data.meta || {});
   data.meta.app = 'Thrive To Strive 95';
   data.meta.building = '1195';
-  data.meta.season = SEASON;
   data.settings = Object.assign({ targets: {}, rates: {} }, data.settings || {});
+  data.settings.period = sanitizePeriod(data.settings.period);
+  data.meta.season = Number(data.settings.period.start.slice(0, 4));
   data.settings.targets = Object.assign({}, DEFAULT_TARGETS, data.settings.targets || {});
   data.settings.rates = Object.assign({}, DEFAULT_RATES, data.settings.rates || {});
   CATEGORY_ORDER.forEach(id => {
@@ -237,6 +323,7 @@ const Store = (() => {
   function commit(source) {
     init();
     data.meta.updatedAt = new Date().toISOString();
+    rebuildPeriods(data.settings.period);
     emit(source || 'local');
   }
 
@@ -282,6 +369,8 @@ const Store = (() => {
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
   };
 })();
+/* Build the first set of periods from the workspace window (Dec 2026 – Dec 2027). */
+rebuildPeriods(Store.state.settings.period);
 
 /* ---------- activity helper ---------- */
 function makeActivity(type, text, meta) {
@@ -411,16 +500,15 @@ function shiftAggregates(scope) {
 }
 
 /**
- * 12-month series for charts. Period is ignored so the chart always shows the full season;
- * pages dim months that sit outside the selected period.
+ * Month-by-month series for charts and tables: one row for each month in the tracking
+ * window, in order. Period is ignored so every chart shows the full window; pages dim
+ * or highlight the months that sit outside the selected period. Wins dated outside the
+ * window are not in this series (they still count in All Time).
  */
 function monthlySeries(scope) {
   const s = Object.assign({ category: 'all', shift: 'all', role: 'all' }, scope || {});
   const emps = empIndex();
-  const rows = MONTH_LABELS.map((label, m) => ({
-    m, label, key: MONTH_KEYS[m], name: MONTH_NAMES[m], value: 0, points: 0, wins: 0,
-    metrics: emptyMetrics()
-  }));
+  const rows = PERIOD_MONTHS.map((pm, i) => Object.assign({ i, value: 0, points: 0, wins: 0, metrics: emptyMetrics() }, pm));
   Store.state.wins.forEach(w => {
     if (w.status !== 'approved') return;
     const e = emps[w.employeeId];
@@ -428,10 +516,9 @@ function monthlySeries(scope) {
     if (s.category !== 'all' && w.categoryId !== s.category) return;
     if (s.shift !== 'all' && String(e.shift) !== String(s.shift)) return;
     if (s.role !== 'all' && e.role !== s.role) return;
-    if (!w.date.startsWith(SEASON + '-')) return;
-    const m = Number(w.date.slice(5, 7)) - 1;
-    const row = rows[m];
-    if (!row) return;
+    const idx = PERIOD_MONTH_INDEX.get(String(w.date || '').slice(0, 7));
+    if (idx === undefined) return;
+    const row = rows[idx];
     row.points += w.points;
     row.wins += 1;
     row.value += s.category === 'all' ? w.points : w.value;

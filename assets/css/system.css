@@ -118,6 +118,22 @@
 .targets-form__foot > span .icon { width: 13px; height: 13px; flex: none; margin-top: 2px; }
 .targets-form__foot > div { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
 
+/* ---------- tracking period (Data Vault) ---------- */
+.period-form { display: flex; flex-direction: column; gap: 10px; flex: 1; }
+.period-form__grid { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: 10px; }
+.period-form__to { display: grid; place-items: center; height: 40px; color: var(--gold); }
+.period-form__to .icon { width: 16px; height: 16px; }
+.period-form input[type="month"] { color-scheme: dark; }
+.period-status { display: flex; align-items: flex-start; gap: 7px; padding: 8px 10px; border-radius: 10px; border: 1px solid rgba(255, 179, 31, 0.22); background: rgba(255, 179, 31, 0.055); font-size: 11px; line-height: 1.5; color: var(--text-2); }
+.period-status .icon { width: 14px; height: 14px; flex: none; margin-top: 2px; color: var(--gold); }
+.period-max { align-self: center; font-size: 10.5px; color: var(--dim); }
+.month-panel .month-meta a { color: var(--gold-2); font-weight: 700; text-decoration: underline; text-decoration-color: rgba(255,179,31, 0.35); text-underline-offset: 2px; }
+.month-ended { display: inline-block; margin-left: 4px; color: var(--gold-2); }
+@media (max-width: 640px) {
+  .period-form__grid { grid-template-columns: 1fr; }
+  .period-form__to { height: auto; transform: rotate(90deg); }
+}
+
 .data-log-panel { padding-bottom: 12px; }
 .data-log { display: flex; flex-direction: column; max-height: 370px; overflow-y: auto; padding-right: 4px; }
 .data-log__row { display: flex; align-items: flex-start; gap: 9px; padding: 7px 3px; border-bottom: 1px solid rgba(255, 255, 255, 0.045); font-size: 12px; }
@@ -135,8 +151,8 @@
 .guide-nav a .icon { width: 14px; height: 14px; color: var(--gold); }
 .guide-nav a:hover { color: #fff; background: rgba(255,179,31, 0.08); border-color: rgba(255,179,31, 0.2); }
 .guide-section { display: flex; flex-direction: column; scroll-margin-top: 150px; }
-#master, #values, #access { scroll-margin-top: 96px; }
-@media (max-width: 760px) { #master, #values, #access { scroll-margin-top: 80px; } }
+#master, #values, #access, #period { scroll-margin-top: 96px; }
+@media (max-width: 760px) { #master, #values, #access, #period { scroll-margin-top: 80px; } }
 .guide-section .section-head { margin-bottom: 11px; }
 .guide-steps { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 13px; }
 .guide-step { position: relative; overflow: hidden; padding: 19px 17px 17px; border-color: rgba(var(--c-rgb), 0.2); background: linear-gradient(160deg, rgba(var(--c-rgb), 0.075), rgba(8,17,30, 0.95) 48%); }

@@ -60,7 +60,7 @@ TTS.pages.data = function renderData() {
     eyebrow: 'SYSTEM // DATA VAULT',
     tone: 'cyan',
     title: 'Data Vault',
-    desc: 'Master users, category values and targets, JSON and CSV backups, and the activity log.',
+    desc: 'Master users, tracking period, category values and targets, JSON and CSV backups, and the activity log.',
     actions: `<button type="button" class="btn btn--ghost" data-action="download-json">${icon('download')}<span>Download backup</span></button>`
   });
 
@@ -132,10 +132,51 @@ TTS.pages.data = function renderData() {
     </div>
   </section>`;
 
+  /* Tracking period (owner sets the window and adds months) */
+  const pRange = activePeriodRange();
+  const pCount = PERIOD_MONTHS.length;
+  const pMaxed = pCount >= MAX_PERIOD_MONTHS || ymIndex(pRange.end) >= ymIndex(MAX_PERIOD_YM);
+  const pNext = pMaxed ? null : monthMetaFromYM(addMonthsYM(pRange.end, 1));
+  const pStartISO = seasonStartISO();
+  const pEndISO = seasonEndISO();
+  const pStatus = TODAY_ISO > pEndISO
+    ? { ico: 'alertTriangle', text: `The window ended ${fmtDate(pEndISO)}. Add the next month so new wins keep counting.` }
+    : TODAY_ISO < pStartISO
+      ? { ico: 'clock', text: `The window opens ${fmtDate(pStartISO)}. Wins dated before then stay outside Full Season.` }
+      : { ico: 'checkCircle', text: `Now tracking ${monthMetaFromYM(TODAY_ISO.slice(0, 7)).full}. ${pCount} month${pCount === 1 ? '' : 's'} in this window.` };
+  const periodPanel = `<section class="panel targets-panel period-panel" id="period">
+    ${sectionHead('TRACKING WINDOW', 'Tracking Period', `<span class="head-hint">${icon('calendar')}${esc(seasonRangeLabel())} · ${pCount} month${pCount === 1 ? '' : 's'}</span>`)}
+    <p class="chart-meta">Set the first and last month of this tracker. Full Season totals, targets, and month-to-month comparisons count only wins dated inside this window. Wins dated outside it stay in All Time and in backups. When the last month ends, click <strong>Add next month</strong> to extend the window one month at a time.</p>
+    <form id="periodForm" class="period-form" novalidate autocomplete="off">
+      <div class="period-form__grid">
+        <label class="field">
+          <span class="field__label">First month</span>
+          <input class="input" type="month" name="start" id="periodStart" value="${esc(pRange.start)}" min="${MIN_PERIOD_YM}" max="${MAX_PERIOD_YM}" required>
+        </label>
+        <span class="period-form__to" aria-hidden="true">${icon('arrowRight')}</span>
+        <label class="field">
+          <span class="field__label">Last month</span>
+          <input class="input" type="month" name="end" id="periodEnd" value="${esc(pRange.end)}" min="${MIN_PERIOD_YM}" max="${MAX_PERIOD_YM}" required>
+        </label>
+      </div>
+      <div class="period-status">${icon(pStatus.ico)}<span>${esc(pStatus.text)}</span></div>
+      <p class="form-error" id="periodError" role="alert" hidden></p>
+      <div class="targets-form__foot">
+        <span>${icon('info')} ${esc(seasonRangeLongLabel())}. Saving updates every board, chart, target, and monthly total at once.</span>
+        <div>
+          ${pNext
+            ? `<button type="button" class="btn btn--ghost btn--sm" data-action="period-extend">${icon('plus')}<span>Add next month (${esc(pNext.label)} ${pNext.year})</span></button>`
+            : `<span class="period-max">Window limit reached (${MAX_PERIOD_MONTHS} months).</span>`}
+          <button type="submit" class="btn btn--gold btn--sm">${icon('save')}<span>Save period</span></button>
+        </div>
+      </div>
+    </form>
+  </section>`;
+
   /* Category values & targets */
   const valuesPanel = `<section class="panel targets-panel values-panel" id="values">
     ${sectionHead('WHAT EACH CATEGORY IS WORTH', 'Category Values &amp; Targets', `<span class="head-hint">${icon('sliders')}Points per unit · annual targets</span>`)}
-    <p class="chart-meta">Set what one unit of each category is worth in Strive Points, and the yearly target in its own unit. Every board and chart can show the full year, a quarter, or any single month. Period targets are the yearly target scaled by time: Q4 uses 3/12 (25%) and each month uses 1/12. When I change a value, every win recalculates with the new value.</p>
+    <p class="chart-meta">Set what one unit of each category is worth in Strive Points, and the yearly target in its own unit. Every board and chart can show Full Season (${esc(seasonRangeLabel())}), any single month in the window, or All Time. Period targets are the yearly target scaled by time: each month uses 1/12, and Full Season uses ${pCount}/12 (${pCount} month${pCount === 1 ? '' : 's'}). When I change a value, every win recalculates with the new value.</p>
     <form id="targetsForm" class="targets-form values-form" novalidate autocomplete="off">
       ${CATEGORY_ORDER.map(id => {
         const c2 = CATEGORIES[id];
@@ -176,6 +217,7 @@ TTS.pages.data = function renderData() {
   return `<div class="page page--data">
     ${hero}
     ${masterPanel}
+    ${periodPanel}
     ${valuesPanel}
     ${backupPanel}
     ${activityPanel}
@@ -386,6 +428,24 @@ Object.assign(TTS.actions, {
     }
   },
 
+  'period-extend': () => {
+    const range = activePeriodRange();
+    if (periodMonthCount(range) >= MAX_PERIOD_MONTHS || ymIndex(range.end) >= ymIndex(MAX_PERIOD_YM)) {
+      toast(`The tracking window is at its limit (${MAX_PERIOD_MONTHS} months).`, { type: 'info', icon: 'info' });
+      return;
+    }
+    const nextEnd = addMonthsYM(range.end, 1);
+    const added = monthMetaFromYM(nextEnd);
+    const next = sanitizePeriod({ start: range.start, end: nextEnd });
+    Store.mutate(s => {
+      s.settings.period = next;
+      s.activity.unshift(makeActivity('system', `Extended tracking period to ${added.full}: ${monthRangeLabel(next)} (${periodMonthCount(next)} months)`));
+      s.activity = s.activity.slice(0, 220);
+    });
+    renderPage({ preserve: true });
+    toast(`${added.full} added. The window is now ${seasonRangeLabel()} (${PERIOD_MONTHS.length} months).`, { type: 'success', icon: 'calendar', duration: 6000 });
+  },
+
   'targets-reset': () => {
     CATEGORY_ORDER.forEach(id => {
       const rInput = document.querySelector(`#targetsForm [name="rate_${id}"]`);
@@ -483,6 +543,55 @@ TTS.submitHandlers.push(form => {
   toast(diff !== 0
     ? `Values saved. Approved wins now total ${fmtInt(after)} pts (${diff > 0 ? '+' : ''}${fmtInt(diff)}).`
     : 'Category values and targets saved. Every board recalculated.', { type: 'success', icon: 'sliders' });
+  return true;
+});
+
+/* Tracking period form submit */
+TTS.submitHandlers.push(form => {
+  if (form.id !== 'periodForm') return false;
+  const errEl = document.getElementById('periodError');
+  if (errEl) errEl.hidden = true;
+  const startInput = form.querySelector('[name="start"]');
+  const endInput = form.querySelector('[name="end"]');
+  const start = String(startInput ? startInput.value : '');
+  const end = String(endInput ? endInput.value : '');
+  const minI = ymIndex(MIN_PERIOD_YM), maxI = ymIndex(MAX_PERIOD_YM);
+  const si = ymIndex(start), ei = ymIndex(end);
+  if (!Number.isFinite(si) || !Number.isFinite(ei)) {
+    showFormError('periodError', 'Choose a first month and a last month.');
+    return true;
+  }
+  if (si < minI || si > maxI || ei < minI || ei > maxI) {
+    showFormError('periodError', `Choose months between ${monthMetaFromYM(MIN_PERIOD_YM).full} and ${monthMetaFromYM(MAX_PERIOD_YM).full}.`);
+    return true;
+  }
+  if (ei < si) {
+    showFormError('periodError', 'The last month must be the same as or after the first month.');
+    if (endInput) endInput.focus();
+    return true;
+  }
+  if (ei - si + 1 > MAX_PERIOD_MONTHS) {
+    showFormError('periodError', `The window can cover up to ${MAX_PERIOD_MONTHS} months. Choose a shorter range.`);
+    if (endInput) endInput.focus();
+    return true;
+  }
+  const prev = activePeriodRange();
+  const next = sanitizePeriod({ start, end });
+  if (next.start === prev.start && next.end === prev.end) {
+    toast(`The tracking period is already ${seasonRangeLabel()}.`, { type: 'info', icon: 'calendar' });
+    return true;
+  }
+  const months = periodMonthCount(next);
+  Store.mutate(s => {
+    s.settings.period = next;
+    s.activity.unshift(makeActivity('system', `Updated tracking period: ${monthRangeLabel(next)} (${months} month${months === 1 ? '' : 's'})`));
+    s.activity = s.activity.slice(0, 220);
+  });
+  if (!hasPeriod(App.filters.period)) { App.filters.period = 'ytd'; saveFilters(); }
+  renderPage({ preserve: true });
+  const outside = Store.state.wins.filter(w => !inPeriod(w.date, 'ytd')).length;
+  const note = outside ? ` ${outside} win${outside === 1 ? '' : 's'} dated outside the window ${outside === 1 ? 'shows' : 'show'} only in All Time.` : '';
+  toast(`Tracking period saved · ${seasonRangeLabel()} (${PERIOD_MONTHS.length} months).${note}`, { type: outside ? 'info' : 'success', icon: 'calendar', duration: outside ? 8000 : 5500 });
   return true;
 });
 
@@ -588,22 +697,26 @@ TTS.pages.guide = function renderGuide() {
     </div>
   </section>`;
 
+  const guideRange = seasonRangeLongLabel();
+  const guideShort = seasonRangeLabel();
+  const guideMonths = PERIOD_MONTHS.length;
   const monthly = `<section class="guide-section" id="monthly">
-    ${sectionHead('ONE MONTH AT A TIME', 'Track by Month', `<span class="head-hint">${icon('calendar')}Any month of 2026 on every board</span>`)}
+    ${sectionHead('ONE MONTH AT A TIME', 'Track by Month', `<span class="head-hint">${icon('calendar')}Any month in the window on every board</span>`)}
     <div class="panel guide-verify">
       <div class="guide-verify__statuses">
-        <div class="guide-status guide-status--approved"><span>${icon('calendar')}</span><div><strong>1 · Pick a month</strong><p>Open the Filter Deck on <a href="index.html">My Tracker</a>, <a href="leaderboard.html">Leaderboard</a>, <a href="shifts.html">Shift Arena</a>, <a href="metrics.html">Metrics Vault</a>, <a href="review.html">Inbox &amp; QR</a>, or <a href="awards.html">Hall of Fame</a>. In <strong>Period</strong>, choose any month from January 2026 to December 2026. Or click a month in the Month by Month table on My Tracker.</p></div></div>
-        <div class="guide-status guide-status--pending"><span>${icon('barChart')}</span><div><strong>2 · Every board follows the month</strong><p>KPIs, target rings, the Leaderboard, Shift Arena, Metrics Vault, the inbox, and Hall of Fame all count only approved wins dated in that month. The Momentum Curve keeps all twelve months in view and highlights the month I pick, so I can compare it with the rest of the season.</p></div></div>
-        <div class="guide-status guide-status--approved"><span>${icon('target')}</span><div><strong>3 · Monthly pace targets</strong><p>Period targets are my yearly target scaled by time: in a month view each category shows the monthly pace (yearly target ÷ 12), Q4 uses 3/12 of the yearly target, and YTD 2026 uses the full yearly target.</p></div></div>
+        <div class="guide-status guide-status--approved"><span>${icon('calendar')}</span><div><strong>1 · Pick a month</strong><p>Open the Filter Deck on <a href="index.html">My Tracker</a>, <a href="leaderboard.html">Leaderboard</a>, <a href="shifts.html">Shift Arena</a>, <a href="metrics.html">Metrics Vault</a>, <a href="review.html">Inbox &amp; QR</a>, or <a href="awards.html">Hall of Fame</a>. In <strong>Period</strong>, choose any month from ${esc(guideRange)}. Or click a month in the Month by Month table on My Tracker.</p></div></div>
+        <div class="guide-status guide-status--pending"><span>${icon('barChart')}</span><div><strong>2 · Every board follows the month</strong><p>KPIs, target rings, the Leaderboard, Shift Arena, Metrics Vault, the inbox, and Hall of Fame all count only approved wins dated in that month. The Momentum Curve keeps every month of the window in view and highlights the month I pick, so I can compare it with the rest of the season.</p></div></div>
+        <div class="guide-status guide-status--approved"><span>${icon('target')}</span><div><strong>3 · Monthly pace targets</strong><p>Period targets are my yearly target scaled by time: in a month view each category shows the monthly pace (yearly target ÷ 12), and Full Season uses the yearly target × ${guideMonths} ÷ 12 because ${esc(guideShort)} covers ${guideMonths} month${guideMonths === 1 ? '' : 's'}.</p></div></div>
       </div>
       <div class="guide-verify__rules">
         <span class="section-kicker">GOOD TO KNOW</span>
         <ul>
-          <li><strong>Month by Month table.</strong> My Tracker shows each month of 2026 with approved wins, every category total, and Strive Points, plus the season total and my peak month. Click any month to focus it.</li>
+          <li><strong>Month by Month table.</strong> My Tracker shows each month in ${esc(guideShort)} with approved wins, every category total, and Strive Points, plus the season total and my peak month. Click any month to focus it.</li>
+          <li><strong>Change or extend the window.</strong> Open <a href="data.html#period">Data Vault → Tracking Period</a> to set the first and last month, or click <strong>Add next month</strong> after the last month ends to extend the window one month at a time. Totals, charts, and comparisons update at once.</li>
           <li><strong>Wins land in the month of their date.</strong> A win counts in the month shown on the entry, not the day I approved it.</li>
-          <li><strong>Excel exports keep the month.</strong> Download wins (.csv) in Data Vault includes a Month column (for example 2026-03), so a spreadsheet can group and total by month.</li>
+          <li><strong>Excel exports keep the month.</strong> Download wins (.csv) in Data Vault includes a Month column (for example ${esc(activePeriodRange().start)}), so a spreadsheet can group and total by month.</li>
           <li><strong>My inbox ignores the month filter.</strong> Pending wins wait in Inbox &amp; QR and on My Tracker until I approve or return them, whatever month or season range is on the boards.</li>
-          <li><strong>Back to the whole season.</strong> Choose YTD 2026 in the Period list, or press Reset in the Filter Deck, to see the full year again.</li>
+          <li><strong>Back to the whole season.</strong> Choose Full Season in the Period list, or press Reset in the Filter Deck, to see the full window again. All Time keeps wins dated outside the window too.</li>
         </ul>
       </div>
     </div>
@@ -665,7 +778,7 @@ TTS.pages.guide = function renderGuide() {
         <span class="section-kicker">HOUSE RULES</span>
         <ul>
           <li><strong>One entry per real result.</strong> Do not split or duplicate the same overtime day, flow-to-work, work order, maintenance order, or comment.</li>
-          <li><strong>Use the actual date.</strong> Entries must fall inside the 2026 season and cannot be dated in the future.</li>
+          <li><strong>Use the actual date.</strong> Entries must fall inside the tracking window (${esc(seasonRangeLabel())}) and cannot be dated in the future.</li>
           <li><strong>Write a useful note.</strong> Name the line, asset, or task. “Cleared a jam on Pack Line 2 before cut-off” beats “helped out.”</li>
           <li><strong>Use whole units.</strong> All five categories use whole numbers: overtime days, flow-to-work times, work orders submitted, maintenance orders completed, and RedZone comments.</li>
           <li><strong>Check with the source open.</strong> Compare the entry to the time system, work-order system, or RedZone before approving it.</li>
@@ -750,7 +863,8 @@ TTS.pages.guide = function renderGuide() {
     ['Can I change people, shifts, or designations?', 'Yes. Open People to add a person, or open any profile and choose Edit. Wins and history stay attached when I edit a person. An unknown name from a QR submission is added automatically as a Technician on the submitted shift.'],
     ['Can I fix an entry after I approve it?', 'Approve and Return choices can be undone from the toast right after I click them. If an entry needs a correction after that, log a corrected entry. Ask a master user to restore an older JSON backup if a larger rollback is needed. Check quantities against the source before approving.'],
     ['How do I change what each category is worth?', 'Open Data Vault → Category Values & Targets. Set points per unit and the annual target for each category, then click Save values. Every saved win recalculates at once, and every board, ring, and target bar updates. When I track a single month, the target is the yearly target ÷ 12. Defaults are one click away.'],
-    ['Can I track a single month?', 'Yes. Open Period in the Filter Deck on any board and pick a month from January 2026 to December 2026. You can also click a month in the Month by Month table on My Tracker. Every board then uses only approved wins dated in that month, and the Momentum Curve highlights that month inside the full season. In a month view the target is the yearly target ÷ 12 (Q4 uses 3/12). My inbox is never filtered: pending wins always wait in Inbox & QR until I approve or return them. Pick YTD 2026 or press Reset to return to the full year.'],
+    ['Can I track a single month?', `Yes. Open Period in the Filter Deck on any board and pick any month from ${seasonRangeLongLabel()}. You can also click a month in the Month by Month table on My Tracker. Every board then uses only approved wins dated in that month, and the Momentum Curve highlights that month inside the full window. In a month view the target is the yearly target ÷ 12. My inbox is never filtered: pending wins always wait in Inbox & QR until I approve or return them. Pick Full Season or press Reset to return to the whole window.`],
+    ['How do I change or extend the tracking window?', 'Open Data Vault → Tracking Period. Set the first and last month and click Save period, or click Add next month to extend the window by one month (for example from December 2027 to January 2028). Every board, chart, target, and Month by Month total updates at once. Wins dated outside the window stay in All Time. The window can cover up to 60 months.'],
     ['Why does the Shift Arena ignore my shift filter?', 'The arena compares all four shifts. If it applied your shift filter, only one crew would appear. The Big Board still follows the Category filter, and the category-by-category bars and Shift Radar always show all five categories.'],
     ['What does Clear all data do?', 'It removes every person, win, category value change, target change, and activity entry and pushes the empty tracker to every device. It cannot be undone. Download a JSON backup first if I may need the records.'],
     ['How does the QR code work?', 'The QR code opens the submit page for this site. People scan it, enter their name and shift, pick one or more categories with quantities, and send. No login is needed, and the public page can only send, never read. I tap Check for new in Inbox & QR, or simply open the app, and each submission waits as a pending win marked via QR until I approve or return it.']

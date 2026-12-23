@@ -12,8 +12,9 @@ No build step, no framework. Fonts, icons, and artwork are local files. The trac
 - **Inbox & QR:** share the QR code (copy link, download PNG, print a poster), tap **Check for new**, then **Approve** or **Return** each win. QR wins carry a **via QR** tag.
 - **QR intake:** the code opens `submit.html`. Anyone can enter a name, pick a shift, choose one or more categories with quantities, add a note, and send. No login. Each send becomes a pending win for my call. An unknown name joins People as a Technician on the submitted shift.
 - **Category Values & Targets:** in **Data Vault → Category Values & Targets** I set points per unit (1–1000, whole numbers) and the annual target for each category. Every saved win recalculates at once, and every board, ring, and target bar updates. Defaults are one click away.
-- **Track by month:** in the Period list on any board choose a season range (YTD 2026, Q4 2026, All Time) or any month from January 2026 to December 2026. A month counts only approved wins dated in that month. The Momentum Curve keeps all 12 months in view and highlights the selected month. Period targets scale the yearly target by time: each month uses 1/12 and Q4 uses 3/12. My inbox is never filtered: pending wins always show in Inbox & QR and on My Tracker until I approve or return them.
-- **Month by Month table:** on My Tracker, each month of 2026 shows approved wins, every category total, and Strive Points, plus the season total and peak month. Click a month to track it on every board.
+- **Tracking period:** in **Data Vault → Tracking Period** I set the first and last month. The tracker ships with **December 2026 → December 2027** (13 months). After the last month ends, **Add next month** extends the window one month at a time (for example January 2028). A window can cover up to 60 months. Wins dated outside the window stay in All Time, backups, and CSV exports.
+- **Track by month:** in the Period list on any board choose Full Season, All Time, or any month inside the tracking window. A month counts only approved wins dated in that month. The Momentum Curve keeps every month of the window in view and highlights the selected month. Period targets scale the yearly target by time: each month uses 1/12 and Full Season uses the number of months in the window ÷ 12 (13/12 for December 2026 → December 2027). My inbox is never filtered: pending wins always show in Inbox & QR and on My Tracker until I approve or return them.
+- **Month by Month table:** on My Tracker, each month in the window shows approved wins, every category total, and Strive Points, plus the Full Season total and peak month. Click a month to track it on every board.
 - **Graphs and comparisons stay:** Momentum Curve, Season Target Rings, Shift Showdown, Shift Radar, Leaderboard, Shift Arena, Hall of Fame.
 - **Hall of Fame, Metrics Vault, People:** champions and legends, per-category ledgers, and everyone I track by shift and designation.
 
@@ -22,11 +23,11 @@ No build step, no framework. Fonts, icons, and artwork are local files. The trac
 - **Owner account:** `ktfry21@gmail.com` (set in `assets/js/config.js` as `masterEmail`). It cannot be removed.
 - **Master users:** the owner adds or removes other master users in **Data Vault → Master Users** (`tts95_masters`). Adding an email sends a sign-in link through the `tts95-admin` Edge Function (an invite for a new account, a magic link for an existing one). Added users set their own password after they sign in. Sign-ups stay disabled on the Supabase project.
 - **Sign-in:** any master email + password, or **Email me a sign-in link** (one-time magic link). First sign-in uses the link; set the password in **Data Vault → Master Users** after that.
-- **Storage (set and forget):** all tracker data is one JSON document in Supabase table `tts95_state`, row `id = 'building-1195'`. Every change auto-saves about one second after it happens. The UI stays quiet about storage and shows no sync pill; a failed save shows one error message and the next change retries. When the tab becomes visible again, the app quietly pulls changes another master saved on another device. Before each save the app checks the saved row; if another master saved in the meantime, it merges both copies by id (people, wins, activity) and keeps this device's category values and targets, so no win is lost.
+- **Storage (set and forget):** all tracker data is one JSON document in Supabase table `tts95_state`, row `id = 'building-1195'`. Every change auto-saves about one second after it happens. The UI stays quiet about storage and shows no sync pill; a failed save shows one error message and the next change retries. When the tab becomes visible again, the app quietly pulls changes another master saved on another device. Before each save the app checks the saved row; if another master saved in the meantime, it merges both copies by id (people, wins, activity) and keeps this device's category values, targets, and tracking period, so no win is lost.
 - **Email limit:** Supabase's built-in email service allows 2 sign-in emails per hour for the whole project. If the sign-in screen shows "Too many sign-in emails were requested", wait and try again. A custom SMTP provider in Supabase (Authentication → SMTP) removes this limit.
 - **No browser save:** tracker data is never written to `localStorage` or `sessionStorage`. Only the login session (`tts95.session.v1`) and the last sign-in email (`tts95.lastEmail.v1`) in localStorage, and tab-only filter choices (`tts95.filters`, sessionStorage), are kept on the device.
 - **Roster:** the workspace starts empty — no pre-filled names.
-- **Backups:** JSON backup download, CSV export (includes Source: Manual or QR, and a Month column such as 2026-03), and JSON import (replaces the tracker after a confirmation). **Clear all data** wipes the tracker back to an empty state.
+- **Backups:** JSON backup download, CSV export (includes Source: Manual or QR, and a Month column such as 2026-12), and JSON import (replaces the tracker after a confirmation). **Clear all data** wipes the tracker back to an empty state.
 
 ## Security and Row Level Security
 
@@ -66,7 +67,7 @@ Only **approved** wins count toward points, rankings, targets, and honors. Wins 
 | `review.html` | Inbox & QR | QR share panel, Check for new, Approve or Return, stats |
 | `roster.html` | People | Everyone I track, by shift and designation (starts empty) |
 | `awards.html` | Hall of Fame | Champions, category leaders, role MVPs, top shift, Roll of Honor (follows the Period list, including any month) |
-| `data.html` | Data Vault | Master Users (add, remove, send link), Category Values & Targets, JSON/CSV export, import, activity |
+| `data.html` | Data Vault | Master Users (add, remove, send link), Tracking Period, Category Values & Targets, JSON/CSV export, import, activity |
 | `guide.html` | Field Guide | Win loop, track by month, category values, QR intake, approvals, JSON backups, master login, FAQ |
 | `submit.html` | Send a Win (public) | QR landing page: anyone can send one or more completed categories. No login. Insert-only. |
 
@@ -80,7 +81,7 @@ Designations are exactly **Technician**, **Tech Specialist**, **Team Lead**, and
 - `manifest.webmanifest` + `sw.js` make the app installable. Use **Add to Home Screen** in the sidebar:
   - Android / Chrome / Edge: the browser install prompt opens when available; otherwise use the browser menu and choose **Install app** or **Add to Home screen**.
   - iPhone / iPad: tap **Share**, then **Add to Home Screen**.
-- `sw.js` caches the app shell (`tts95-shell-v20`). It serves fresh files when online and falls back to the cache when offline. Tracker data and sign-in need a connection to Supabase.
+- `sw.js` caches the app shell (`tts95-shell-v21`). It serves fresh files when online and falls back to the cache when offline. Tracker data and sign-in need a connection to Supabase.
 
 ## Run locally
 
