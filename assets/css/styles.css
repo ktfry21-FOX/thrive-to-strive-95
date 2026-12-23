@@ -1,12 +1,12 @@
 /* THRIVE TO STRIVE 95 — master stylesheet (imports in cascade order) */
-@import url("base.css?v=17");
-@import url("shell.css?v=17");
-@import url("overlays.css?v=17");
-@import url("command.css?v=17");
-@import url("boards.css?v=17");
-@import url("vault.css?v=17");
-@import url("ops.css?v=17");
-@import url("system.css?v=17");
-@import url("synth.css?v=17");
-@import url("responsive.css?v=17");
-@import url("intake.css?v=17");
+@import url("base.css?v=18");
+@import url("shell.css?v=18");
+@import url("overlays.css?v=18");
+@import url("command.css?v=18");
+@import url("boards.css?v=18");
+@import url("vault.css?v=18");
+@import url("ops.css?v=18");
+@import url("system.css?v=18");
+@import url("synth.css?v=18");
+@import url("responsive.css?v=18");
+@import url("intake.css?v=18");

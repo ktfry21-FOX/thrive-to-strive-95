@@ -61,7 +61,6 @@ const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'S
 const MONTH_KEYS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
 const SEASON_PERIOD_ORDER = ['ytd', 'q4', 'all'];
 const MONTH_PERIOD_ORDER = MONTH_KEYS.slice();
-const PERIOD_ORDER = SEASON_PERIOD_ORDER.concat(MONTH_PERIOD_ORDER);
 
 function monthEndISO(monthNum) {
   const last = new Date(SEASON, monthNum, 0).getDate();
@@ -69,27 +68,28 @@ function monthEndISO(monthNum) {
 }
 
 /* Periods: whole-season ranges plus each calendar month of 2026.
-   A month uses a monthly pace target: the yearly target ÷ 12. */
+   Every target is the yearly target scaled by time: Q4 = 3/12, a month = 1/12. */
 const PERIODS = {
   ytd: { id: 'ytd', kind: 'range', label: 'YTD 2026', short: 'YTD', start: '2026-01-01', end: '2026-12-31', activeMonths: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], targetFactor: 1 },
-  q4: { id: 'q4', kind: 'range', label: 'Q4 2026', short: 'Q4', start: '2026-10-01', end: '2026-12-31', activeMonths: [9, 10, 11], targetFactor: 0.34 },
+  q4: { id: 'q4', kind: 'range', label: 'Q4 2026', short: 'Q4', start: '2026-10-01', end: '2026-12-31', activeMonths: [9, 10, 11], targetFactor: 0.25 },
   all: { id: 'all', kind: 'range', label: 'All Time', short: 'All', start: '0000-01-01', end: '9999-12-31', activeMonths: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], targetFactor: 1 }
 };
 MONTH_KEYS.forEach((key, i) => {
   const m = i + 1;
   PERIODS[key] = {
-    id: key, kind: 'month', month: m,
+    id: key, kind: 'month',
     label: `${MONTH_NAMES[i]} ${SEASON}`, short: MONTH_LABELS[i],
     start: `${SEASON}-${String(m).padStart(2, '0')}-01`, end: monthEndISO(m),
     activeMonths: [i], targetFactor: 1 / 12
   };
 });
-function isMonthPeriod(periodId) { return !!(PERIODS[periodId] && PERIODS[periodId].kind === 'month'); }
-function monthPeriodId(monthNum) {
-  const n = Number(monthNum);
-  return MONTH_KEYS[Math.min(12, Math.max(1, Number.isFinite(n) ? Math.round(n) : 1)) - 1];
+/* Own keys only, so values like "constructor" never pass as a period. */
+function hasPeriod(periodId) { return typeof periodId === 'string' && Object.prototype.hasOwnProperty.call(PERIODS, periodId); }
+/* The current month key, or null when the clock is outside the 2026 season. */
+function currentMonthPeriodId() {
+  const d = new Date();
+  return d.getFullYear() === SEASON ? MONTH_KEYS[d.getMonth()] : null;
 }
-function currentMonthPeriodId() { return MONTH_KEYS[new Date().getMonth()]; }
 
 /* Annual targets (in each metric's own unit) and points per unit.
    Both are editable in Data Vault → Category Values & Targets. */
@@ -293,12 +293,19 @@ function makeActivity(type, text, meta) {
 
 /* ---------- selectors & analytics ---------- */
 function inPeriod(date, period) {
-  const p = PERIODS[period] || PERIODS.ytd;
+  const p = hasPeriod(period) ? PERIODS[period] : PERIODS.ytd;
   return date >= p.start && date <= p.end;
 }
 
 function empIndex() {
   return Store.state.employees.reduce((m, e) => { m[e.id] = e; return m; }, {});
+}
+
+/* Every pending win in the tracker, whatever the board filters say. Feeds the inbox badge,
+   the My Tracker inbox, and Inbox & QR, so a pending win is never hidden by a month filter. */
+function pendingWins() {
+  const emps = empIndex();
+  return Store.state.wins.filter(w => w.status === 'pending' && emps[w.employeeId]);
 }
 
 /**
@@ -435,7 +442,7 @@ function monthlySeries(scope) {
 }
 
 function getTarget(categoryId, period) {
-  const p = PERIODS[period] || PERIODS.ytd;
+  const p = hasPeriod(period) ? PERIODS[period] : PERIODS.ytd;
   const annual = Number(Store.state.settings.targets[categoryId]) || DEFAULT_TARGETS[categoryId] || 1;
   return annual * p.targetFactor;
 }

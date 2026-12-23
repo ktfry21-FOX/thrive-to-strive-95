@@ -12,7 +12,7 @@ No build step, no framework. Fonts, icons, and artwork are local files. The trac
 - **Inbox & QR:** share the QR code (copy link, download PNG, print a poster), tap **Check for new**, then **Approve** or **Return** each win. QR wins carry a **via QR** tag.
 - **QR intake:** the code opens `submit.html`. Anyone can enter a name, pick a shift, choose one or more categories with quantities, add a note, and send. No login. Each send becomes a pending win for my call. An unknown name joins People as a Technician on the submitted shift.
 - **Category Values & Targets:** in **Data Vault → Category Values & Targets** I set points per unit (1–1000, whole numbers) and the annual target for each category. Every saved win recalculates at once, and every board, ring, and target bar updates. Defaults are one click away.
-- **Track by month:** in the Period list on any board choose a season range (YTD 2026, Q4 2026, All Time) or any month from January 2026 to December 2026. A month counts only approved wins dated in that month. The Momentum Curve keeps all 12 months in view and highlights the selected month, and targets show the monthly pace (yearly target ÷ 12).
+- **Track by month:** in the Period list on any board choose a season range (YTD 2026, Q4 2026, All Time) or any month from January 2026 to December 2026. A month counts only approved wins dated in that month. The Momentum Curve keeps all 12 months in view and highlights the selected month. Period targets scale the yearly target by time: each month uses 1/12 and Q4 uses 3/12. My inbox is never filtered: pending wins always show in Inbox & QR and on My Tracker until I approve or return them.
 - **Month by Month table:** on My Tracker, each month of 2026 shows approved wins, every category total, and Strive Points, plus the season total and peak month. Click a month to track it on every board.
 - **Graphs and comparisons stay:** Momentum Curve, Season Target Rings, Shift Showdown, Shift Radar, Leaderboard, Shift Arena, Hall of Fame.
 - **Hall of Fame, Metrics Vault, People:** champions and legends, per-category ledgers, and everyone I track by shift and designation.
@@ -77,7 +77,7 @@ Designations are exactly **Technician**, **Tech Specialist**, **Team Lead**, and
 - `manifest.webmanifest` + `sw.js` make the app installable. Use **Add to Home Screen** in the sidebar:
   - Android / Chrome / Edge: the browser install prompt opens when available; otherwise use the browser menu and choose **Install app** or **Add to Home screen**.
   - iPhone / iPad: tap **Share**, then **Add to Home Screen**.
-- `sw.js` caches the app shell (`tts95-shell-v14`). It serves fresh files when online and falls back to the cache when offline. Tracker data and sign-in need a connection to Supabase.
+- `sw.js` caches the app shell (`tts95-shell-v15`). It serves fresh files when online and falls back to the cache when offline. Tracker data and sign-in need a connection to Supabase.
 
 ## Run locally
 

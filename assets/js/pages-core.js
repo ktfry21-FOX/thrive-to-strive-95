@@ -46,7 +46,7 @@ TTS.pages.command = function renderCommand() {
   const period = PERIODS[scope.period];
   const approved = winScope(scope, { status: 'approved' });
   const allEntries = winScope(scope, { status: 'all' });
-  const pending = winScope(scope, { status: 'pending' }).slice().sort(sortWinsNewest);
+  const pending = pendingWins().slice().sort(sortWinsNewest);
   const verifiedSum = summarizeWins(approved);
   const lb = buildLeaderboard(scope);
   const team = scopedEmployees(scope);
@@ -211,11 +211,17 @@ TTS.pages.command = function renderCommand() {
   const peakMonth = monthSeries.reduce((best, r) => (r.points > best.points ? r : best), monthSeries[0]);
   const activeMonthCount = monthSeries.filter(r => r.wins > 0).length;
   const avgMonthPts = activeMonthCount ? Math.round(monthTotals.points / activeMonthCount) : 0;
-  const monthBtnPeriod = scope.period === curMonthKey ? 'ytd' : curMonthKey;
-  const monthBtnLabel = scope.period === curMonthKey ? 'Full season' : 'This month';
+  const monthScopeBits = [];
+  if (scope.shift !== 'all') monthScopeBits.push('Shift ' + scope.shift);
+  if (scope.role !== 'all') monthScopeBits.push(scope.role);
+  const monthScopeText = monthScopeBits.length ? ' · ' + esc(monthScopeBits.join(' · ')) : '';
+  const monthTotalLabel = monthScopeBits.length ? 'Season total' + monthScopeText : '2026 season total';
+  const monthMetaText = `Approved wins grouped by month${monthScopeText}${scope.category !== 'all' ? ' · all five categories (Category only highlights a column)' : ''}. Click a month to track it on every board. Points use my current values.${period.kind === 'month' ? ' Showing <strong>' + esc(period.label) + '</strong> on the boards.' : ''}`;
+  const jumpPeriod = curMonthKey ? (scope.period === curMonthKey ? 'ytd' : curMonthKey) : (scope.period === 'ytd' ? '' : 'ytd');
+  const jumpLabel = jumpPeriod && jumpPeriod === curMonthKey ? 'This month' : 'Full season';
   const monthRowsHTML = monthSeries.map(r => {
     const isSel = scope.period === r.key;
-    const isCur = r.key === curMonthKey;
+    const isCur = !!curMonthKey && r.key === curMonthKey;
     return `<tr class="month-row${isSel ? ' is-sel' : ''}${isCur ? ' is-current' : ''}">
       <td>
         <button type="button" class="month-pick" data-action="pick-period" data-period="${r.key}" aria-pressed="${isSel}" title="Track ${esc(MONTH_NAMES[r.m])} ${SEASON} on every board">
@@ -238,7 +244,7 @@ TTS.pages.command = function renderCommand() {
           </tr></thead>
           <tbody>${monthRowsHTML}</tbody>
           <tfoot><tr class="month-total">
-            <td><strong>2026 season total</strong></td>
+            <td><strong>${esc(monthTotalLabel)}</strong></td>
             <td class="num">${fmtInt(monthTotals.wins)}</td>
             ${CATEGORY_ORDER.map(id => `<td class="num col-metric${scope.category === id ? ' is-sel' : ''}">${fmtValue(id, monthTotals.metrics[id])}</td>`).join('')}
             <td class="num td-points"><strong>${fmtInt(monthTotals.points)}</strong></td>
@@ -247,8 +253,8 @@ TTS.pages.command = function renderCommand() {
       </div>`
     : emptyState('calendar', 'No monthly totals yet', 'Log a win and approve wins to fill in each month of 2026.');
   const monthPanel = `<section class="panel table-panel month-panel" id="months">
-    ${sectionHead('2026 MONTH TRACKER', 'Month by Month', `<button type="button" class="btn btn--ghost btn--sm month-jump" data-action="pick-period" data-period="${monthBtnPeriod}">${icon('calendar')}<span>${monthBtnLabel}</span></button>`)}
-    <p class="month-meta chart-meta">${icon('info')} Approved wins grouped by month${scope.shift !== 'all' ? ' · Shift ' + esc(scope.shift) : ''}${scope.role !== 'all' ? ' · ' + esc(scope.role) : ''}. Click a month to track it on every board. Points use my current values.${period.kind === 'month' ? ' Showing <strong>' + esc(period.label) + '</strong> on the boards.' : ''}</p>
+    ${sectionHead('2026 MONTH TRACKER', 'Month by Month', jumpPeriod ? `<button type="button" class="btn btn--ghost btn--sm month-jump" data-action="pick-period" data-period="${jumpPeriod}">${icon('calendar')}<span>${jumpLabel}</span></button>` : '')}
+    <p class="month-meta chart-meta">${icon('info')} ${monthMetaText}</p>
     ${monthTableHTML}
     <div class="table-foot">
       <span>${icon('flame')} Peak month: <strong>${peakMonth.points > 0 ? esc(peakMonth.label) + ' · ' + fmtInt(peakMonth.points) + ' pts' : '—'}</strong></span>

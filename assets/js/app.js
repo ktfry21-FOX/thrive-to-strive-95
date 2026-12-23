@@ -58,7 +58,7 @@ function loadFilters() {
   const out = Object.assign({}, DEFAULT_FILTERS);
   try {
     const raw = JSON.parse(sessionStorage.getItem(FILTERS_KEY) || '{}');
-    if (raw && PERIODS[raw.period]) out.period = raw.period;
+    if (raw && hasPeriod(raw.period)) out.period = raw.period;
     if (raw && (raw.category === 'all' || CATEGORIES[raw.category])) out.category = raw.category;
     if (raw && (raw.shift === 'all' || ['1', '2', '3', '4'].includes(String(raw.shift)))) out.shift = String(raw.shift);
     if (raw && (raw.role === 'all' || ROLES[raw.role])) out.role = raw.role;
@@ -222,7 +222,17 @@ function getScope(overrides) {
   return Object.assign({ period: f.period, category: f.category, shift: f.shift, role: f.role }, overrides || {});
 }
 function pendingCount() {
-  return Store.state.wins.filter(w => w.status === 'pending').length;
+  return pendingWins().length;
+}
+/* One place to change the Period filter, used by the dropdown and by every month shortcut. */
+function setPeriod(periodId) {
+  if (!hasPeriod(periodId)) return;
+  App.filters.period = periodId;
+  saveFilters();
+  App.local.queueSelected.clear();
+  App.local.queuePage = 1;
+  App.local.metricPage = 1;
+  renderPage({ preserve: true });
 }
 
 /* ============================================================
@@ -1352,16 +1362,7 @@ Object.assign(TTS.actions, {
     App.local.queuePage = 1;
     renderPage({ preserve: true });
   },
-  'pick-period': el => {
-    const p = el.dataset.period;
-    if (!PERIODS[p]) return;
-    App.filters.period = p;
-    saveFilters();
-    App.local.queueSelected.clear();
-    App.local.queuePage = 1;
-    App.local.metricPage = 1;
-    renderPage({ preserve: true });
-  },
+  'pick-period': el => setPeriod(el.dataset.period),
   'reset-filters': () => {
     App.filters = Object.assign({}, DEFAULT_FILTERS);
     saveFilters();
@@ -1438,6 +1439,7 @@ function bindGlobalEvents() {
     const t = e.target;
     if (t.matches && t.matches('[data-filter]')) {
       const key = t.dataset.filter;
+      if (key === 'period') { setPeriod(t.value); return; }
       App.filters[key] = t.value;
       saveFilters();
       App.local.queueSelected.clear();

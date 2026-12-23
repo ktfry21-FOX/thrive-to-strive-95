@@ -134,6 +134,8 @@
 .queue-panel { padding: 17px 17px 13px; }
 .queue-tools { display: flex; justify-content: space-between; align-items: center; gap: 11px; flex-wrap: wrap; margin-bottom: 11px; }
 .queue-tools .search-box { max-width: 380px; }
+.queue-note { margin: 0 0 11px; max-width: none; padding: 9px 12px; border-radius: 10px; border: 1px solid rgba(34, 228, 255, 0.2); background: rgba(34, 228, 255, 0.05); color: var(--text-2); }
+.queue-note .icon { width: 13px; height: 13px; vertical-align: -2px; color: #22e4ff; }
 .bulk-bar {
   display: flex; justify-content: space-between; align-items: center; gap: 8px 10px; flex-wrap: wrap;
   min-height: 46px; padding: 8px 11px; margin-bottom: 11px; border-radius: 12px; border: 1px solid var(--line);

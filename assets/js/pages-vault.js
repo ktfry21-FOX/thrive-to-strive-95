@@ -97,7 +97,7 @@ TTS.pages.metrics = function renderMetrics() {
       <div class="vault-stat"><span class="vault-stat__ico">${icon('checkCircle')}</span><div><small>Approved wins</small><strong>${fmtInt(m.wins)}</strong></div></div>
       <div class="vault-stat"><span class="vault-stat__ico">${icon('users')}</span><div><small>Contributors</small><strong>${contributors}<em> / ${teamInScope.length}</em></strong></div></div>
       <div class="vault-stat"><span class="vault-stat__ico">${icon('activity')}</span><div><small>Avg per entry</small><strong>${m.wins ? fmtValue(metricId, avg) : '0'} <em>${esc(cat.unit)}</em></strong></div></div>
-      <div class="vault-stat"><span class="vault-stat__ico">${icon('inbox')}</span><div><small>In my inbox</small><strong>${pending.length} <em>${pending.length ? '· ' + fmtInt(pendingPts) + ' pts' : 'all clear'}</em></strong></div></div>
+      <div class="vault-stat"><span class="vault-stat__ico">${icon('inbox')}</span><div><small>Pending in view</small><strong>${pending.length} <em>${pending.length ? '· ' + fmtInt(pendingPts) + ' pts' : 'none'}</em></strong></div></div>
     </div>
   </section>`;
 
@@ -203,13 +203,14 @@ TTS.pages.metrics = function renderMetrics() {
 TTS.pages.review = function renderReview() {
   const scope = getScope();
   const period = PERIODS[scope.period];
-  const catFilter = scope.category !== 'all' ? CATEGORIES[scope.category] : null;
   const allEntries = winScope(scope, { status: 'all' });
-  const pending = allEntries.filter(w => w.status === 'pending');
+  /* My inbox is never filtered: every pending win waits here until I approve or return it. */
+  const pending = pendingWins();
   const approved = allEntries.filter(w => w.status === 'approved');
   const rejected = allEntries.filter(w => w.status === 'rejected');
   const pendingPts = sum(pending, w => w.points);
   const approvalRate = (approved.length + rejected.length) > 0 ? pct(approved.length, approved.length + rejected.length) : null;
+  const deckFiltered = scope.period !== 'ytd' || scope.category !== 'all' || scope.shift !== 'all' || scope.role !== 'all';
 
   const hero = pageHero({
     eyebrow: `INBOX & QR // MY CALL ON EVERY WIN // ${esc(period.label.toUpperCase())}`,
@@ -226,7 +227,7 @@ TTS.pages.review = function renderReview() {
     </article>
     <article class="panel review-stat" style="--c:#dbe7f5;--c-rgb:219,231,245">
       <span class="review-stat__ico">${icon('checkCircle')}</span>
-      <div><span class="section-kicker">APPROVED · COUNTED</span><strong>${approved.length}</strong><small>${fmtInt(sum(approved, w => w.points))} pts on my boards</small></div>
+      <div><span class="section-kicker">APPROVED · COUNTED</span><strong>${approved.length}</strong><small>${fmtInt(sum(approved, w => w.points))} pts ${deckFiltered ? 'in this view' : 'on my boards'}</small></div>
     </article>
     <article class="panel review-stat" style="--c:#ff9f43;--c-rgb:255,159,67">
       <span class="review-stat__ico">${icon('rotateCcw')}</span>
@@ -334,7 +335,7 @@ TTS.pages.review = function renderReview() {
   let emptyHTML;
   if (!pageSlice.length) {
     if (q) emptyHTML = emptyState('search', 'No entries match that search', 'Try a person name, note keyword, category, or win ID.', `<button type="button" class="btn btn--ghost btn--sm" data-action="clear-queue-search">Clear search</button>`);
-    else if (tab === 'pending') emptyHTML = emptyState('checkCircle', 'Inbox clear', `No wins waiting for my call${catFilter ? ' for ' + esc(catFilter.name) : ''}. Share the QR code so people can send wins in, or log a win myself.`, `<button type="button" class="btn btn--gold btn--sm" data-action="open-win">${icon('plus')}<span>Log a Win</span></button>`);
+    else if (tab === 'pending') emptyHTML = emptyState('checkCircle', 'Inbox clear', 'No wins waiting for my call. Share the QR code so people can send wins in, or log a win myself.', `<button type="button" class="btn btn--gold btn--sm" data-action="open-win">${icon('plus')}<span>Log a Win</span></button>`);
     else if (tab === 'approved') emptyHTML = emptyState('inbox', 'No approved wins here yet', 'Switch tabs or widen the filters to see wins I have approved.');
     else if (tab === 'rejected') emptyHTML = emptyState('rotateCcw', 'No returned wins', 'Nothing has been sent back in this view.');
     else emptyHTML = emptyState('inbox', 'No entries in this view', 'Change the filter deck or log a new win.');
@@ -346,6 +347,7 @@ TTS.pages.review = function renderReview() {
       <div class="search-box">${icon('search')}<input type="search" data-search="queueSearch" value="${esc(App.local.queueSearch)}" placeholder="Search person, note, category, or win ID…" aria-label="Search inbox" autocomplete="off"></div>
     </div>
     ${isPendingTab ? bulkBar : ''}
+    ${isPendingTab && deckFiltered ? `<p class="chart-meta queue-note">${icon('info')} Every pending win shows here, whatever the Filter Deck says. The Approved, Returned, and All entries tabs follow the filters.</p>` : ''}
     <div class="review-list">${itemRows || emptyHTML}</div>
     ${sorted.length ? pagerHTML(page, totalPages, fromIdx + 1, Math.min(fromIdx + PAGE, sorted.length), sorted.length, 'queue-page') : ''}
   </section>`;
@@ -732,9 +734,7 @@ Object.assign(TTS.actions, {
     const tab = App.local.queueTab;
     if (tab !== 'pending') return;
     /* Recompute the visible page using the same rules as the page renderer. */
-    const scope = getScope();
-    const allEntries = winScope(scope, { status: 'all' });
-    const pending = allEntries.filter(w => w.status === 'pending');
+    const pending = pendingWins();
     const q = App.local.queueSearch.trim().toLowerCase();
     const emps = empIndex();
     const searched = pending.filter(w => {
