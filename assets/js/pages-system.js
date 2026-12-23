@@ -1,22 +1,54 @@
-/* THRIVE TO STRIVE 95 — Data Vault (cloud store, master account, backups, category values & targets) and Field Guide */
+/* THRIVE TO STRIVE 95 — Data Vault (master users, backups, category values & targets) and Field Guide */
 
-let snapshotsLoading = false;
-function fetchCloudSnapshots(force) {
-  if (snapshotsLoading) return;
-  if (!force && Array.isArray(App.local.cloudSnapshots)) return;
+let mastersBusy = false;
+let pendingRemoveMaster = '';
+function fetchMasters(force) {
+  if (mastersBusy) return;
+  if (!force && Array.isArray(App.local.masters)) return;
   if (typeof CloudSync === 'undefined' || !CloudSync.info().signedIn) return;
-  snapshotsLoading = true;
-  App.local.cloudSnapshotsError = false;
-  CloudSync.listSnapshots().then(rows => {
-    App.local.cloudSnapshots = rows;
-    App.local.cloudSnapshotsError = false;
+  mastersBusy = true;
+  App.local.mastersError = false;
+  CloudSync.listMasters().then(rows => {
+    App.local.masters = rows;
+    App.local.mastersError = false;
   }).catch(() => {
-    App.local.cloudSnapshots = [];
-    App.local.cloudSnapshotsError = true;
+    App.local.masters = null;
+    App.local.mastersError = true;
   }).then(() => {
-    snapshotsLoading = false;
-    scheduleVaultRerender();
+    mastersBusy = false;
+    fillMasterList();
   });
+}
+
+function masterListHTML() {
+  const cs = CloudSync.info();
+  const me = String(cs.email || '').toLowerCase();
+  const owner = String(cs.masterEmail || '').toLowerCase();
+  const rows = App.local.masters;
+  if (App.local.mastersError) return `<p class="masters-empty">Could not load the master list. <button type="button" class="text-btn" data-action="masters-reload">${icon('refresh')}Try again</button></p>`;
+  if (!Array.isArray(rows)) return `<p class="masters-empty">Loading master users…</p>`;
+  if (!rows.length) return `<p class="masters-empty">No master users yet.</p>`;
+  return `<ul class="masters-list">${rows.map(row => {
+    const email = String(row.email || '').toLowerCase();
+    const isOwner = row.role === 'owner' || email === owner;
+    const isMe = email === me;
+    return `<li class="masters-row">
+      <span class="masters-row__ico">${icon(isOwner ? 'crown' : 'shield')}</span>
+      <div class="masters-row__txt">
+        <strong>${esc(email)}</strong>
+        <span class="masters-row__tags">${isOwner ? '<em class="masters-tag masters-tag--owner">Owner</em>' : ''}${isMe ? '<em class="masters-tag">You</em>' : ''}</span>
+      </div>
+      <div class="masters-row__actions">
+        <button type="button" class="btn btn--ghost btn--sm" data-action="master-send-link" data-email="${esc(email)}">${icon('link')}<span>Send link</span></button>
+        ${!isOwner && !isMe ? `<button type="button" class="btn btn--danger-ghost btn--sm" data-action="master-remove" data-email="${esc(email)}">${icon('trash')}<span>Remove</span></button>` : ''}
+      </div>
+    </li>`;
+  }).join('')}</ul>`;
+}
+
+function fillMasterList() {
+  const box = document.getElementById('masterList');
+  if (box) box.innerHTML = masterListHTML();
 }
 
 /* ============================================================
@@ -25,123 +57,48 @@ function fetchCloudSnapshots(force) {
 TTS.pages.data = function renderData() {
   const s = Store.state;
   const cs = CloudSync.info();
-  const csTone = cs.status === 'error' ? 'error' : cs.status === 'synced' ? 'connected' : (cs.status === 'saving' || cs.status === 'loading') ? 'saving' : 'connected';
-  const csColor = cs.status === 'error' ? '#ff8a93' : '#22e4ff';
-  const csRgb = cs.status === 'error' ? '255,138,147' : '34,228,255';
-  const csCardTitle = cs.status === 'error' ? 'Cloud save needs attention'
-    : cs.status === 'saving' ? 'Saving to Supabase…'
-    : cs.status === 'loading' ? 'Reading from Supabase…'
-    : cs.status === 'synced' ? 'Cloud copy is up to date'
-    : 'Connected to Supabase';
-  const csTitle = cs.status === 'error' ? 'Supabase needs attention'
-    : cs.status === 'saving' ? 'Saving to Supabase…'
-    : cs.status === 'loading' ? 'Reading from Supabase…'
-    : cs.status === 'synced' ? 'Connected · ' + esc(cs.host)
-    : 'Connected · ' + esc(cs.host);
-  const csDetail = cs.status === 'error' && cs.message
-    ? cs.message
-    : cs.status === 'synced'
-      ? (cs.lastPushedAt ? 'Last save ' + fmtDateTime(cs.lastPushedAt) : 'Cloud copy is current.') + ' · Auto-save on'
-      : (cs.status === 'saving' || cs.status === 'loading') ? 'Talking to Supabase…'
-      : 'Signed in as ' + esc(cs.email || cs.masterEmail) + '. Auto-save is on: every change pushes about a second after you make it.';
-  const emps = empIndex();
-  const approved = s.wins.filter(w => w.status === 'approved');
-  const pending = s.wins.filter(w => w.status === 'pending');
-  const rejected = s.wins.filter(w => w.status === 'rejected');
 
   const hero = pageHero({
     eyebrow: 'SYSTEM // DATA VAULT',
     tone: 'cyan',
-    title: 'Data Vault &amp; Cloud',
-    desc: 'Every person, win, category value, target, and activity entry lives in my Supabase cloud workspace. No tracker data is stored in this browser. Sign in with the master account on any device to see the same boards. Category values, targets, JSON and CSV backups are all here.',
-    actions: `<button type="button" class="btn btn--ghost" data-action="download-json">${icon('download')}<span>Download backup</span></button><a class="btn btn--gold" href="guide.html#cloud">${icon('bookOpen')}<span>How the cloud works</span></a>`
+    title: 'Data Vault',
+    desc: 'Master users, category values and targets, JSON and CSV backups, and the activity log.',
+    actions: `<button type="button" class="btn btn--ghost" data-action="download-json">${icon('download')}<span>Download backup</span></button>`
   });
 
-  const statusCards = `<section class="vault-status-grid">
-    <article class="panel status-card" style="--c:${csColor};--c-rgb:${csRgb}">
-      <span class="status-card__ico">${icon('database')}</span>
-      <div class="status-card__body"><span class="section-kicker">CLOUD STORE</span><strong>${csCardTitle}</strong><small>${esc(cs.host || 'Supabase')} · ${cs.lastPushedAt ? 'Last save ' + fmtDateTime(cs.lastPushedAt) : cs.lastPulledAt ? 'Loaded ' + fmtDateTime(cs.lastPulledAt) : 'Connected'}</small></div>
-      <span class="status-card__ok ${cs.status === 'error' ? 'is-muted' : ''}">${icon(cs.status === 'error' ? 'alertTriangle' : 'checkCircle')}${cs.status === 'error' ? 'Check cloud' : 'Supabase'}</span>
-    </article>
-    <article class="panel status-card" style="--c:#ff9a2e;--c-rgb:255,154,46">
-      <span class="status-card__ico">${icon('layers')}</span>
-      <div class="status-card__body"><span class="section-kicker">SEASON RECORDS</span><strong>${s.employees.length} people · ${s.wins.length} wins</strong><small>${approved.length} approved · ${pending.length} pending · ${rejected.length} returned</small></div>
-      <span class="status-card__ok">${icon('activity')}JSON v3</span>
-    </article>
-    <article class="panel status-card" style="--c:#ffb31f;--c-rgb:255,179,31">
-      <span class="status-card__ico">${icon('shield')}</span>
-      <div class="status-card__body"><span class="section-kicker">MASTER ACCOUNT</span><strong>${esc(cs.email || cs.masterEmail)}</strong><small>Signed in · only this account can read or write the tracker</small></div>
-      <span class="status-card__ok">${icon('lock')}Master only</span>
-    </article>
-  </section>`;
-
-  /* Cloud store panel */
-  const busy = cs.status === 'saving' || cs.status === 'loading';
-  const cloudActions = `<button type="button" class="btn btn--gold" data-action="supabase-push" ${busy ? 'disabled' : ''}>${icon('cloudUpload')}<span>Save to cloud now</span></button>
-    <button type="button" class="btn btn--ghost" data-action="supabase-pull" ${busy ? 'disabled' : ''}>${icon('rotateCcw')}<span>Reload from cloud</span></button>
-    <button type="button" class="btn btn--ghost" data-action="supabase-snapshot" ${busy ? 'disabled' : ''}>${icon('save')}<span>Cloud snapshot</span></button>`;
-
-  const snaps = App.local.cloudSnapshots;
-  let snapHTML;
-  if (App.local.cloudSnapshotsError) snapHTML = `<p class="snap-empty">Could not read snapshots right now. They load again when the cloud answers.</p>`;
-  else if (!Array.isArray(snaps)) snapHTML = `<p class="snap-empty">Loading snapshots…</p>`;
-  else if (!snaps.length) snapHTML = `<p class="snap-empty">No cloud snapshots yet. Use <strong>Cloud snapshot</strong> before big changes to keep a dated copy.</p>`;
-  else snapHTML = `<ul class="snap-list">${snaps.map(sn => `<li class="snap-list__item">
-      <span class="snap-list__ico">${icon('save')}</span>
-      <div><strong>${esc(sn.label || 'Cloud snapshot')}</strong><small>${timeAgo(sn.created_at)} · ${esc(fmtDateTime(sn.created_at))}</small></div>
-    </li>`).join('')}</ul>`;
-
-  const cloudPanel = `<section class="panel cloud-panel supabase-panel" id="cloud">
-    <div class="cloud-panel__grid">
-      <div class="cloud-panel__main">
-        <div class="cloud-head">
-          <span class="cloud-head__ico cloud-head__ico--supabase">${icon('database')}</span>
-          <div><span class="section-kicker">SUPABASE CLOUD BACKEND</span><h2>One private workspace. Every device.</h2></div>
-        </div>
-        <p class="cloud-desc">The tracker saves to the <code>${esc(cs.table)}</code> row <code>${esc(cs.stateId)}</code> in your Supabase project. Every change pushes automatically about a second after you make it. Sign in on another phone, tablet, or computer and the same numbers load from the cloud. This browser keeps only your sign-in session, never a tracker copy.</p>
-        <div class="cloud-status cloud-status--${csTone}"><span class="cloud-status__dot"></span><div><strong>${csTitle}</strong><span>${esc(csDetail)}</span></div></div>
-        <div class="cloud-actions">${cloudActions}</div>
-        <p class="cloud-privacy-note">${icon('shield')}<span>The publishable key in <code>assets/js/config.js</code> is public. Row Level Security lets only the signed-in master account read or write <code>${esc(cs.table)}</code>. Anyone else is refused, and no service key is ever placed in the app.</span></p>
-      </div>
-      <aside class="cloud-panel__side">
-        <div class="cloud-file-card">
-          <div class="cloud-file-card__head">
-            <span class="folder-chip">${icon('database')}${esc(cs.host)}</span>
-            <span class="file-state ${cs.status === 'error' ? 'file-state--err' : 'file-state--ok'}">${icon(cs.status === 'error' ? 'alertTriangle' : 'link')}${cs.status === 'error' ? 'Needs attention' : 'Connected'}</span>
-          </div>
-          <div class="file-row"><span class="file-ico">${icon('layers')}</span><div><strong>${esc(cs.table)}</strong><small>Workspace row · id = ${esc(cs.stateId)}</small></div></div>
-          <div class="file-row file-row--sub"><span class="file-ico">${icon('save')}</span><div><strong>${esc(cs.snapshotTable)}</strong><small>Append-only cloud snapshots</small></div></div>
-          <div class="file-row file-row--sub"><span class="file-ico">${icon('inbox')}</span><div><strong>${esc(cs.submissionTable)}</strong><small>Public QR intake · insert only</small></div></div>
-          <div class="file-row file-row--sub"><span class="file-ico">${icon('cloudUpload')}</span><div><strong>Last save</strong><small>${cs.lastPushedAt ? esc(fmtDateTime(cs.lastPushedAt)) : 'No save from this session yet'}</small></div></div>
-          <div class="file-row file-row--sub"><span class="file-ico">${icon('download')}</span><div><strong>Last cloud load</strong><small>${cs.lastPulledAt ? esc(fmtDateTime(cs.lastPulledAt)) : 'Not loaded yet'}</small></div></div>
-        </div>
-        <div class="snap-block">
-          <span class="section-kicker">RECENT SNAPSHOTS</span>
-          ${snapHTML}
-        </div>
-      </aside>
-    </div>
-  </section>`;
-
-  /* Master account panel */
+  /* Master users panel */
   const masterPanel = `<section class="panel master-panel" id="master">
-    ${sectionHead('MASTER ACCESS', 'Master Account', `<span class="head-hint">${icon('lock')}Only this account opens my tracker</span>`)}
+    ${sectionHead('MASTER ACCESS', 'Master Users', `<span class="head-hint">${icon('lock')}People who can open my tracker</span>`)}
     <div class="master-grid">
-      <div class="master-card">
-        <span class="master-card__ico">${icon('shield')}</span>
-        <div class="master-card__txt"><span class="section-kicker">SIGNED IN AS</span><strong>${esc(cs.email || cs.masterEmail)}</strong><small>Master login for ${esc(cs.host)} · workspace <code>${esc(cs.stateId)}</code></small></div>
-        <span class="file-state file-state--ok">${icon('checkCircle')}Master</span>
+      <div class="masters-block">
+        <div class="master-card">
+          <span class="master-card__ico">${icon('shield')}</span>
+          <div class="master-card__txt"><span class="section-kicker">SIGNED IN AS</span><strong>${esc(cs.email || cs.masterEmail)}</strong><small>Every master user can open the same tracker on any device.</small></div>
+          <span class="file-state file-state--ok">${icon('checkCircle')}Master</span>
+        </div>
+        <div id="masterList" class="masters-list-wrap">${masterListHTML()}</div>
+        <form id="masterAddForm" class="master-add" novalidate autocomplete="off">
+          <label class="field">
+            <span class="field__label">Add another master user</span>
+            <span class="master-add__row">
+              <input class="input" type="email" name="email" id="masterAddEmail" placeholder="name@example.com" maxlength="120" autocomplete="off" required aria-label="New master email">
+              <button type="submit" class="btn btn--gold btn--sm">${icon('userPlus')}<span>Add master</span></button>
+            </span>
+          </label>
+          <p class="form-error" id="masterAddError" role="alert" hidden></p>
+          <p class="field__help">${icon('info')}<span>They get a sign-in link by email. After they sign in, they can set their own password here. The owner account cannot be removed.</span></p>
+        </form>
       </div>
       <form id="passwordForm" class="master-form" novalidate autocomplete="off">
-        <span class="master-form__title">${icon('lock')}Set or change the master password</span>
+        <span class="master-form__title">${icon('lock')}Set or change your password</span>
         <div class="field-row">
           <label class="field"><span class="field__label">New password</span><input class="input" type="password" name="password" id="masterPassword" minlength="8" autocomplete="new-password" placeholder="At least 8 characters" required></label>
           <label class="field"><span class="field__label">Confirm password</span><input class="input" type="password" name="confirm" id="masterPassword2" minlength="8" autocomplete="new-password" placeholder="Type it again" required></label>
         </div>
-        <p class="field__help">${icon('info')}<span>Use this password with <strong>${esc(cs.masterEmail)}</strong> to sign in on any device. It goes only to Supabase Auth and is never stored in this app. First sign-in? Use <strong>Email me a sign-in link</strong> on the lock screen, then set the password here.</span></p>
+        <p class="field__help">${icon('info')}<span>Use this password with <strong>${esc(cs.email || cs.masterEmail)}</strong> to sign in on any device. First sign-in? Use <strong>Email me a sign-in link</strong> on the sign-in screen, then set your password here.</span></p>
         <p class="form-error" id="passwordError" role="alert" hidden></p>
         <div class="master-form__foot">
-          <button type="submit" class="btn btn--gold btn--sm">${icon('lock')}<span>Save master password</span></button>
+          <button type="submit" class="btn btn--gold btn--sm">${icon('lock')}<span>Save password</span></button>
           <button type="button" class="btn btn--ghost btn--sm" data-action="sign-out">${icon('power')}<span>Sign out</span></button>
         </div>
       </form>
@@ -155,7 +112,7 @@ TTS.pages.data = function renderData() {
       <div class="backup-tile">
         <span class="backup-tile__ico" style="--c:#ffb31f;--c-rgb:255,179,31">${icon('download')}</span>
         <h3>Download JSON backup</h3>
-        <p>One file with every person, win, category value, target, and activity entry from the cloud workspace. Keep it on a USB drive or my own storage.</p>
+        <p>One file with every person, win, category value, target, and activity entry from the tracker. Keep it on a USB drive or my own storage.</p>
         <button type="button" class="btn btn--gold btn--sm" data-action="download-json">${icon('download')}<span>Download backup (.json)</span></button>
       </div>
       <div class="backup-tile">
@@ -167,12 +124,12 @@ TTS.pages.data = function renderData() {
       <div class="backup-tile">
         <span class="backup-tile__ico" style="--c:#ff7a2f;--c-rgb:255,122,47">${icon('upload')}</span>
         <h3>Import a backup</h3>
-        <p>Restore a JSON backup into the cloud workspace. You see what is inside before anything replaces the cloud copy.</p>
+        <p>Restore a JSON backup into the tracker. You see what is inside before anything is replaced.</p>
         <label class="btn btn--ghost btn--sm file-btn">${icon('upload')}<span>Choose backup file…</span><input type="file" id="importFile" accept=".json,application/json" data-import-file aria-label="Choose a JSON backup file"></label>
       </div>
     </div>
     <div class="backup-panel__foot">
-      <span>${icon('info')} Importing replaces the cloud workspace for every device. Download a backup first if you are unsure.</span>
+      <span>${icon('info')} Importing replaces the tracker for every device. Download a backup first if you are unsure.</span>
       <button type="button" class="btn btn--danger-ghost btn--sm" data-action="wipe-data">${icon('trash')}<span>Clear all data</span></button>
     </div>
   </section>`;
@@ -194,7 +151,7 @@ TTS.pages.data = function renderData() {
       }).join('')}
       <p class="form-error" id="targetsError" role="alert" hidden></p>
       <div class="targets-form__foot">
-        <span>${icon('info')} Values and targets save to Supabase and recalculate every board and total right away.</span>
+        <span>${icon('info')} Values and targets recalculate every board and total right away.</span>
         <div>
           <button type="button" class="btn btn--ghost btn--sm" data-action="targets-reset">${icon('rotateCcw')}<span>Defaults</span></button>
           <button type="submit" class="btn btn--gold btn--sm">${icon('save')}<span>Save values</span></button>
@@ -215,17 +172,15 @@ TTS.pages.data = function renderData() {
     </div>
   </section>`;
 
-  if (App.local.cloudSnapshots === null && !App.local.cloudSnapshotsError) setTimeout(() => fetchCloudSnapshots(false), 0);
+  if (App.local.masters === null && !App.local.mastersError) setTimeout(() => fetchMasters(false), 0);
 
   return `<div class="page page--data">
     ${hero}
-    ${statusCards}
-    ${cloudPanel}
     ${masterPanel}
     ${valuesPanel}
     ${backupPanel}
     ${activityPanel}
-    <footer class="page-foot"><span>${brandMark(22)} Thrive To Strive 95 · Data Vault</span><span>Format: versioned JSON (v3) · Cloud-backed by Supabase · JSON backup for export and restore.</span></footer>
+    <footer class="page-foot"><span>${brandMark(22)} Thrive To Strive 95 · Data Vault</span><span>Format: versioned JSON (v3) · JSON backup for export and restore.</span></footer>
   </div>`;
 };
 
@@ -272,55 +227,47 @@ function exportWinsCSV() {
   toast(`Wins exported · ${rows.length} entries ready for Excel`, { type: 'success', icon: 'barChart' });
 }
 
-function importPreviewHTML(kind, data, sourceName) {
+function importPreviewHTML(data, sourceName) {
   const counts = {
     emp: data.employees.length, wins: data.wins.length,
     approved: data.wins.filter(w => w.status === 'approved').length,
     pending: data.wins.filter(w => w.status === 'pending').length
   };
   const local = Store.state;
-  const cs = CloudSync.info();
-  const remotePts = sum(data.wins.filter(w => w.status === 'approved'), w => w.points);
+  const incomingPts = sum(data.wins.filter(w => w.status === 'approved'), w => w.points);
   const localPts = sum(local.wins.filter(w => w.status === 'approved'), w => w.points);
-  const isCloudCopy = kind === 'supabase';
-  const title = isCloudCopy ? 'Reload the newest cloud copy?' : 'Replace the cloud workspace with this backup?';
-  const sourceLine = isCloudCopy
-    ? `This reads the newest saved copy from <strong>${esc(cs.table)}</strong> on ${esc(cs.host)}.`
-    : `Selected file: <strong>${esc(sourceName || 'backup.json')}</strong>.`;
   return `<div class="modal-head">
-      <span class="modal-head__ico">${icon(isCloudCopy ? 'database' : 'upload')}</span>
-      <div class="modal-head__copy"><span class="eyebrow">${isCloudCopy ? 'CLOUD RELOAD' : 'RESTORE BACKUP'}</span><h2>${title}</h2><p>${sourceLine}</p></div>
+      <span class="modal-head__ico">${icon('upload')}</span>
+      <div class="modal-head__copy"><span class="eyebrow">RESTORE BACKUP</span><h2>Replace the tracker with this backup?</h2><p>Selected file: <strong>${esc(sourceName || 'backup.json')}</strong>.</p></div>
       <button type="button" class="icon-btn modal-close" data-action="import-cancel" aria-label="Close dialog">${icon('x')}</button>
     </div>
     <div class="confirm-body">
       <div class="confirm-compare">
         <div class="confirm-col confirm-col--incoming">
-          <span class="section-kicker">${isCloudCopy ? 'CLOUD COPY' : 'INCOMING BACKUP'}</span>
-          <strong>${counts.wins} wins · ${fmtInt(remotePts)} pts</strong>
+          <span class="section-kicker">INCOMING BACKUP</span>
+          <strong>${counts.wins} wins · ${fmtInt(incomingPts)} pts</strong>
           <span>${counts.emp} people · ${counts.approved} approved · ${counts.pending} pending</span>
           <small>Last saved ${data.meta && data.meta.updatedAt ? fmtDateTime(data.meta.updatedAt) : 'unknown date'}</small>
         </div>
         <span class="confirm-arrow">${icon('arrowRight')}</span>
         <div class="confirm-col">
-          <span class="section-kicker">CURRENT ${isCloudCopy ? 'SCREEN DATA' : 'CLOUD WORKSPACE'}</span>
+          <span class="section-kicker">CURRENT TRACKER</span>
           <strong>${local.wins.length} wins · ${fmtInt(localPts)} pts</strong>
           <span>${local.employees.length} people · ${local.wins.filter(w => w.status === 'approved').length} approved</span>
           <small>Updated ${timeAgo(local.meta.updatedAt)}</small>
         </div>
       </div>
-      ${isCloudCopy
-        ? `<div class="callout callout--info">${icon('info')}<div><strong>This refreshes every board from Supabase.</strong><p>People, wins, category values, targets, and activity on screen are replaced by the newest saved cloud copy. Download a backup first if you want to keep the current view.</p></div></div>`
-        : `<div class="callout callout--warn">${icon('alertTriangle')}<div><strong>This replaces the cloud workspace for every device.</strong><p>People, wins, category values, targets, and activity in Supabase will be replaced by the incoming backup, and every signed-in device will see the change. Download a backup first if you might need the current data.</p></div></div>`}
+      <div class="callout callout--warn">${icon('alertTriangle')}<div><strong>This replaces the tracker for every device.</strong><p>People, wins, category values, targets, and activity will be replaced by the incoming backup, and every signed-in device will see the change. Download a backup first if you might need the current data.</p></div></div>
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn--ghost" data-action="import-cancel">Cancel</button>
-      <button type="button" class="btn btn--gold" data-action="import-confirm">${icon('rotateCcw')}<span>${isCloudCopy ? 'Reload cloud data' : 'Replace cloud data'}</span></button>
+      <button type="button" class="btn btn--gold" data-action="import-confirm">${icon('rotateCcw')}<span>Replace data</span></button>
     </div>`;
 }
 
 function openImportConfirm(kind, data, sourceName) {
   App.local.pendingImport = { kind, data, sourceName: sourceName || '' };
-  Modal.open(importPreviewHTML(kind, data, sourceName), { size: 'lg', label: 'Confirm backup restore' });
+  Modal.open(importPreviewHTML(data, sourceName), { size: 'lg', label: 'Confirm backup restore' });
 }
 
 function applyImportedData(entry) {
@@ -328,7 +275,7 @@ function applyImportedData(entry) {
   const data = entry.data;
   Store.replaceAll(data, 'restore');
   Store.mutate(st => {
-    st.activity.unshift(makeActivity('backup', entry.kind === 'supabase' ? 'Cloud copy reloaded from Supabase' : `Backup restored to the cloud${entry.sourceName ? ': ' + entry.sourceName : ''}`));
+    st.activity.unshift(makeActivity('backup', `Backup restored${entry.sourceName ? ': ' + entry.sourceName : ''}`));
     st.activity = st.activity.slice(0, 240);
   }, 'restore');
   App.local.pendingImport = null;
@@ -338,11 +285,10 @@ function applyImportedData(entry) {
   if (!CATEGORIES[App.local.metricId]) App.local.metricId = 'ftw';
   Modal.close();
   updatePendingBadges();
-  updateSyncPill();
   renderPage({ preserve: false });
   window.scrollTo(0, 0);
   const msg = `Data restored · ${Store.state.employees.length} people, ${Store.state.wins.length} wins`;
-  toast(msg, { type: 'success', icon: 'cloudCheck', duration: 6500 });
+  toast(msg, { type: 'success', icon: 'checkCircle', duration: 6500 });
 }
 
 function handleImportFile(input) {
@@ -389,32 +335,55 @@ Object.assign(TTS.actions, {
   'download-json': () => downloadJSONBackup(),
   'export-csv': () => exportWinsCSV(),
 
-  'supabase-push': async () => {
-    try {
-      const res = await CloudSync.push();
-      if (res && res.ok) toast('Saved to Supabase · ' + CloudSync.info().host, { type: 'success', icon: 'cloudCheck' });
-    } catch (err) {
-      toast(err && err.message ? err.message : 'Could not save to Supabase.', { type: 'error', icon: 'alertTriangle', duration: 7000 });
-    }
+  'masters-reload': () => {
+    App.local.masters = null;
+    App.local.mastersError = false;
+    fillMasterList();
+    fetchMasters(true);
   },
 
-  'supabase-pull': async () => {
+  'master-send-link': async el => {
+    const email = String(el.dataset.email || '');
+    if (!email) return;
+    const old = el.innerHTML;
+    el.disabled = true;
+    el.innerHTML = `${icon('clock')}<span>Sending…</span>`;
     try {
-      const res = await CloudSync.pull();
-      openImportConfirm('supabase', res.data);
+      await CloudSync.sendMasterInvite(email);
+      toast('Sign-in link sent to ' + email + '.', { type: 'success', icon: 'link', duration: 6000 });
     } catch (err) {
-      toast(err && err.message ? err.message : 'Could not read from Supabase.', { type: 'error', icon: 'alertTriangle', duration: 7000 });
+      toast((err && err.message) || 'Could not send the sign-in email. Try again in a moment.', { type: 'error', icon: 'alertTriangle', duration: 7000 });
     }
+    if (el.isConnected) { el.disabled = false; el.innerHTML = old; }
   },
 
-  'supabase-snapshot': async () => {
+  'master-remove': el => {
+    const email = String(el.dataset.email || '');
+    if (!email) return;
+    pendingRemoveMaster = email;
+    Modal.open(confirmDialogHTML({
+      icon: 'trash', eyebrow: 'MASTER USERS', title: 'Remove this master user?',
+      sub: 'They will lose access to the tracker on every device.',
+      body: `<strong>${esc(email)}</strong> will be removed from the master list. They cannot open the tracker again until a master user adds them back. The tracker data stays the same.`,
+      confirmAction: 'master-remove-confirm', confirmLabel: 'Remove master', confirmIcon: 'trash', danger: true
+    }), { size: 'md', label: 'Remove master user' });
+  },
+
+  'master-remove-confirm': async () => {
+    const email = pendingRemoveMaster;
+    if (!email) { Modal.close(); return; }
+    const btn = document.querySelector('#modalRoot [data-action="master-remove-confirm"]');
+    if (btn) btn.disabled = true;
     try {
-      await CloudSync.snapshot();
-      App.local.cloudSnapshots = null;
-      fetchCloudSnapshots(true);
-      toast('Cloud snapshot saved to ' + CloudSync.info().snapshotTable + '.', { type: 'success', icon: 'save' });
+      await CloudSync.removeMaster(email);
+      if (Array.isArray(App.local.masters)) App.local.masters = App.local.masters.filter(m => String(m.email || '').toLowerCase() !== email.toLowerCase());
+      pendingRemoveMaster = '';
+      Modal.close();
+      fillMasterList();
+      toast(email + ' removed from master users.', { type: 'success', icon: 'trash' });
     } catch (err) {
-      toast(err && err.message ? err.message : 'Could not save a cloud snapshot.', { type: 'error', icon: 'alertTriangle', duration: 7000 });
+      if (btn) btn.disabled = false;
+      toast((err && err.message) || 'Could not remove that master user.', { type: 'error', icon: 'alertTriangle', duration: 7000 });
     }
   },
 
@@ -442,9 +411,9 @@ Object.assign(TTS.actions, {
 
   'wipe-data': () => {
     Modal.open(confirmDialogHTML({
-      icon: 'trash', eyebrow: 'CLEAR CLOUD WORKSPACE', title: 'Clear all data?',
-      sub: 'Remove every person and win from my Supabase workspace.',
-      body: `This deletes every person, win, category value change, target change, and activity entry from the cloud workspace and pushes the empty tracker to every device. <strong>This cannot be undone.</strong> Download a backup first if I need the current records.`,
+      icon: 'trash', eyebrow: 'CLEAR ALL DATA', title: 'Clear all data?',
+      sub: 'Remove every person and win from my tracker.',
+      body: `This deletes every person, win, category value change, target change, and activity entry and pushes the empty tracker to every device. <strong>This cannot be undone.</strong> Download a backup first if I need the current records.`,
       confirmAction: 'wipe-data-confirm', confirmLabel: 'Clear all data', confirmIcon: 'trash', danger: true
     }), { size: 'md', label: 'Clear all data' });
   },
@@ -464,7 +433,7 @@ Object.assign(TTS.actions, {
     Modal.close();
     renderPage({ preserve: false });
     window.scrollTo(0, 0);
-    toast('Cloud workspace cleared. My tracker is empty and ready.', { type: 'success', icon: 'trash' });
+    toast('All data cleared. My tracker is empty and ready.', { type: 'success', icon: 'trash' });
   }
 });
 
@@ -518,6 +487,43 @@ TTS.submitHandlers.push(form => {
   return true;
 });
 
+/* Add master user form submit */
+TTS.submitHandlers.push(form => {
+  if (form.id !== 'masterAddForm') return false;
+  const errEl = document.getElementById('masterAddError');
+  if (errEl) errEl.hidden = true;
+  const input = form.querySelector('#masterAddEmail');
+  const email = String(input ? input.value : '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    showFormError('masterAddError', 'Enter a valid email address.');
+    if (input) input.focus();
+    return true;
+  }
+  const existing = Array.isArray(App.local.masters) && App.local.masters.some(m => String(m.email || '').toLowerCase() === email);
+  if (existing) {
+    showFormError('masterAddError', 'That email is already a master user.');
+    return true;
+  }
+  const btn = form.querySelector('button[type="submit"]');
+  if (btn) btn.disabled = true;
+  CloudSync.addMaster(email).then(row => {
+    const added = row || { email, role: 'master' };
+    App.local.masters = (Array.isArray(App.local.masters) ? App.local.masters : []).concat([added]);
+    if (input) input.value = '';
+    fillMasterList();
+    if (btn) btn.disabled = false;
+    return CloudSync.sendMasterInvite(email).then(() => {
+      toast(email + ' added as a master user. A sign-in link is on its way to their inbox.', { type: 'success', icon: 'userPlus', duration: 7000 });
+    }).catch(() => {
+      toast(email + ' added as a master user. The sign-in email did not send now. Press Send link to try again.', { type: 'info', icon: 'info', duration: 8000 });
+    });
+  }).catch(err => {
+    if (btn) btn.disabled = false;
+    showFormError('masterAddError', (err && err.message) || 'Could not add that master user. Try again.');
+  });
+  return true;
+});
+
 /* Master password form submit */
 TTS.submitHandlers.push(form => {
   if (form.id !== 'passwordForm') return false;
@@ -525,42 +531,27 @@ TTS.submitHandlers.push(form => {
   if (errEl) errEl.hidden = true;
   const pw = String(form.password.value || '');
   const pw2 = String(form.confirm.value || '');
-  if (pw.length < 8) { showFormError('passwordError', 'Use at least 8 characters for the master password.'); return true; }
+  if (pw.length < 8) { showFormError('passwordError', 'Use at least 8 characters for your password.'); return true; }
   if (pw !== pw2) { showFormError('passwordError', 'The two passwords do not match.'); return true; }
   const btn = form.querySelector('button[type="submit"]');
   if (btn) btn.disabled = true;
   CloudSync.updatePassword(pw).then(() => {
     if (btn) btn.disabled = false;
     form.reset();
-    toast('Master password saved. Sign in with your email and this password on any device.', { type: 'success', icon: 'lock', duration: 6500 });
+    toast('Password saved. Sign in with your email and this password on any device.', { type: 'success', icon: 'lock', duration: 6500 });
   }).catch(err => {
     if (btn) btn.disabled = false;
-    showFormError('passwordError', (err && err.message) || 'Could not save the master password. Try again.');
+    showFormError('passwordError', (err && err.message) || 'Could not save your password. Try again.');
   });
   return true;
 });
 
-/* Import file input + cloud status changes */
+/* Import file input */
 TTS.changeHandlers.push(target => {
   if (target.matches && target.matches('[data-import-file]')) {
     handleImportFile(target);
   }
 });
-
-/* Re-render Data Vault when cloud status changes (keeps buttons and status current) */
-let cloudRerenderTimer = null;
-function scheduleVaultRerender() {
-  if (document.body.dataset.page !== 'data') return;
-  clearTimeout(cloudRerenderTimer);
-  cloudRerenderTimer = setTimeout(() => {
-    if (Modal.isOpen()) return;
-    const ae = document.activeElement;
-    if (ae && ae.closest && ae.closest('#passwordForm, #targetsForm')) return;
-    renderPage({ preserve: true });
-    if (typeof resettleHashScroll === 'function') resettleHashScroll();
-  }, 80);
-}
-window.addEventListener('tts:supabase', scheduleVaultRerender);
 
 /* ============================================================
    FIELD GUIDE PAGE
@@ -571,7 +562,7 @@ TTS.pages.guide = function renderGuide() {
     eyebrow: 'FIELD GUIDE // HOW MY TRACKER WORKS',
     tone: 'gold',
     title: 'Field Guide',
-    desc: 'How I log wins, approve QR submissions, change what each category is worth, track any single month, and keep my tracker safe in Supabase. Everything I need in one place.',
+    desc: 'How I log wins, approve QR submissions, change what each category is worth, and track any single month. Everything I need in one place.',
     actions: `<button type="button" class="btn btn--gold" data-action="open-win">${icon('bolt')}<span>Log a Win</span></button><a class="btn btn--ghost" href="review.html#qr">${icon('inbox')}<span>QR &amp; Inbox</span></a>`
   });
 
@@ -583,7 +574,7 @@ TTS.pages.guide = function renderGuide() {
     <a href="#qr">${icon('inbox')}QR intake</a>
     <a href="#verification">${icon('shield')}My approval call</a>
     <a href="#backup">${icon('download')}JSON backups</a>
-    <a href="#cloud">${icon('database')}Cloud &amp; master login</a>
+    <a href="#access">${icon('shield')}Master login</a>
     <a href="#faq">${icon('info')}FAQ</a>
   </nav>`;
 
@@ -699,7 +690,7 @@ TTS.pages.guide = function renderGuide() {
           <li><strong>New names are added for me.</strong> An unknown name joins People as a Technician on the submitted shift. I can edit the designation or shift later.</li>
           <li><strong>Nothing counts until I approve.</strong> Pending QR wins sit outside points and targets. Approve to count them or Return them.</li>
           <li><strong>No duplicates.</strong> Each submission is imported once and then marked as handled, so another device will not import it again.</li>
-          <li><strong>The public link is send-only.</strong> Row Level Security lets the public page insert a new submission only. Only my master account can read submissions or mark them handled.</li>
+          <li><strong>The public link is send-only.</strong> Row Level Security lets the public page insert a new submission only. Only a master user can read submissions or mark them handled.</li>
         </ul>
       </div>
     </div>
@@ -709,59 +700,59 @@ TTS.pages.guide = function renderGuide() {
     ${sectionHead('EXTRA SAFETY NET', 'JSON Backups in Three Steps', `<span class="head-hint">${icon('download')}JSON file · works in every browser</span>`)}
     <div class="panel guide-backup">
       <div class="guide-backup__steps">
-        <div class="guide-backup-step"><span>1</span><div><h3>Download a backup</h3><p>Open <a href="data.html">Data Vault</a> and click <strong>Download backup</strong>. The file <code>TTS95-Backup-YYYY-MM-DD.json</code> holds every person, win, category value, target, and activity entry from the cloud workspace.</p></div></div>
-        <div class="guide-backup-step"><span>2</span><div><h3>Keep the file safe</h3><p>Store the JSON file on a USB drive, a shared folder, or your own cloud storage. Do this after big changes or at the end of each week. Excel users can also export the wins as a CSV file.</p></div></div>
-        <div class="guide-backup-step"><span>3</span><div><h3>Restore a backup</h3><p>Open Data Vault → <strong>Import a backup</strong> and choose the file. You see the incoming totals before anything replaces the cloud workspace. The change then shows on every signed-in device.</p></div></div>
+        <div class="guide-backup-step"><span>1</span><div><h3>Download a backup</h3><p>Open <a href="data.html">Data Vault</a> and click <strong>Download backup</strong>. The file <code>TTS95-Backup-YYYY-MM-DD.json</code> holds every person, win, category value, target, and activity entry from the tracker.</p></div></div>
+        <div class="guide-backup-step"><span>2</span><div><h3>Keep the file safe</h3><p>Store the JSON file on a USB drive, a shared folder, or your own storage. Do this after big changes or at the end of each week. Excel users can also export the wins as a CSV file.</p></div></div>
+        <div class="guide-backup-step"><span>3</span><div><h3>Restore a backup</h3><p>Open Data Vault → <strong>Import a backup</strong> and choose the file. You see the incoming totals before anything is replaced. The change then shows on every signed-in device.</p></div></div>
       </div>
       <div class="guide-backup__side">
         <div class="guide-backup-card">
           <span class="section-kicker">WHAT IS IN A BACKUP</span>
           <div><code>TTS95-Backup-YYYY-MM-DD.json</code><small>Full tracker snapshot</small></div>
           <div><code>TTS95-Wins-YYYY-MM-DD.csv</code><small>Wins table for Excel</small></div>
-          <div><code>${esc(cs.table)}</code><small>Live cloud copy in Supabase</small></div>
         </div>
-        <div class="callout callout--info">${icon('database')}<div><strong>The cloud is the source of truth.</strong><p>Every change saves to Supabase right away. A JSON backup is your extra copy for exports, a paper trail, or disaster recovery.</p></div></div>
-        <div class="callout callout--gold">${icon('lock')}<div><strong>Master account only.</strong><p>Only <strong>${esc(cs.masterEmail)}</strong> can open the cloud workspace. Set or change the password in <a href="data.html#master">Data Vault → Master Account</a>.</p></div></div>
+        <div class="callout callout--info">${icon('info')}<div><strong>Backups are extra safety.</strong><p>Changes save on their own about a second after I make them. A JSON backup is my extra copy for exports, a paper trail, or disaster recovery.</p></div></div>
+        <div class="callout callout--gold">${icon('lock')}<div><strong>Master users only.</strong><p>Only master users can open the tracker. Add or remove them in <a href="data.html#master">Data Vault → Master Users</a>.</p></div></div>
       </div>
     </div>
   </section>`;
 
-  const cloud = `<section class="guide-section" id="cloud">
-    ${sectionHead('SUPABASE CLOUD + MASTER LOGIN', 'One Scoreboard, Every Device', `<span class="head-hint">${icon('database')}Private · master account only</span>`)}
+  const access = `<section class="guide-section" id="access">
+    ${sectionHead('MASTER LOGIN &amp; DEVICES', 'One Scoreboard, Every Device', `<span class="head-hint">${icon('shield')}Master users only</span>`)}
     <div class="panel guide-verify">
       <div class="guide-verify__statuses">
-        <div class="guide-status guide-status--approved"><span>${icon('cloudUpload')}</span><div><strong>Auto-save</strong><p>Every change pushes the whole tracker state to the <code>${esc(cs.table)}</code> workspace row about one second later. The top-bar pill shows <strong>Cloud synced</strong> when the save lands.</p></div></div>
-        <div class="guide-status guide-status--pending"><span>${icon('lock')}</span><div><strong>Master login</strong><p>Sign in with <strong>${esc(cs.masterEmail)}</strong> and your password, or ask for a one-time email link. Other accounts are turned off. The session stays on the device so you do not sign in on every visit.</p></div></div>
-        <div class="guide-status guide-status--approved"><span>${icon('save')}</span><div><strong>Reload &amp; snapshots</strong><p><strong>Reload from cloud</strong> pulls the newest saved copy and asks first. <strong>Cloud snapshot</strong> adds a dated row to <code>${esc(cs.snapshotTable)}</code>. Snapshots are append-only, so earlier copies stay safe.</p></div></div>
+        <div class="guide-status guide-status--approved"><span>${icon('users')}</span><div><strong>Master users</strong><p>The owner account is <strong>${esc(cs.masterEmail)}</strong>. Open <a href="data.html#master">Data Vault → Master Users</a> to add another master user by email. They get a sign-in link and can then open the same tracker. Remove a master user at any time; the owner account stays.</p></div></div>
+        <div class="guide-status guide-status--pending"><span>${icon('lock')}</span><div><strong>Sign in</strong><p>Enter your email and password, or ask for a one-time email link. The session stays on the device, so you do not sign in on every visit.</p></div></div>
+        <div class="guide-status guide-status--approved"><span>${icon('cloudCheck')}</span><div><strong>Every device</strong><p>Sign in on another phone, tablet, or computer and the same boards load. Changes save on their own, with no save button to press.</p></div></div>
       </div>
       <div class="guide-verify__rules">
-        <span class="section-kicker">HOW ACCESS WORKS</span>
+        <span class="section-kicker">GOOD TO KNOW</span>
         <ul>
-          <li><strong>Nothing is saved in the browser.</strong> People, wins, category values, and targets live in Supabase Postgres. The device keeps only my sign-in session, so my tracker is never left on a shared computer.</li>
-          <li><strong>Row Level Security locks the tables.</strong> Only a signed-in user can read or write. The public publishable key in <code>assets/js/config.js</code> cannot read the tracker on its own.</li>
-          <li><strong>First sign-in:</strong> on the lock screen choose <strong>Email me a sign-in link</strong>, open the email on the same device, then set your master password in <a href="data.html#master">Data Vault → Master Account</a>.</li>
-          <li><strong>New device:</strong> open the site, enter the master email and password, and the boards load from the cloud. No export or import is needed.</li>
-          <li><strong>Never put a service_role or secret key in this app.</strong> Only the public publishable key belongs in <code>assets/js/config.js</code>.</li>
+          <li><strong>Add a master user:</strong> Data Vault → Master Users → enter their email → <strong>Add master</strong>. A sign-in link goes to their inbox. They set their own password after they sign in.</li>
+          <li><strong>First sign-in:</strong> on the sign-in screen choose <strong>Email me a sign-in link</strong>, open the email on the same device, then set your password in <a href="data.html#master">Data Vault → Master Users</a>.</li>
+          <li><strong>New device:</strong> open the site, enter your email and password, and the boards load. No export or import is needed.</li>
+          <li><strong>Removed master user:</strong> they lose access the next time the app checks. Their sign-in stops working for the tracker.</li>
+          <li><strong>Shared computer:</strong> use the power icon in the top bar to sign out when you finish.</li>
         </ul>
-        <p class="guide-note">${icon('shield')}<span><strong>Clear all data</strong> in Data Vault wipes every person and win in the cloud workspace and pushes the empty tracker to all devices. Download a backup first if I may need the records.</span></p>
+        <p class="guide-note">${icon('alertTriangle')}<span><strong>Clear all data</strong> in Data Vault removes every person and win for every device. Download a backup first if I may need the records.</span></p>
       </div>
     </div>
   </section>`;
 
   const faqItems = [
-    ['Where is my data stored?', 'In Supabase, the cloud backend for this app. Every person, win, category value, target, and activity entry lives in the tts95_state table (row building-1195). QR submissions wait in tts95_submissions until I check for new ones. Nothing is saved in this browser except my sign-in session.'],
+    ['Do I need to save or sync anything?', 'No. Changes save on their own about a second after I make them, and every device with a master login shows the same boards.'],
     ['What are the five scoring rules?', 'By default: one overtime day = 10 points, one flow-to-work = 10 points, each work order submitted = 5 points, each maintenance order completed = 10 points, and each RedZone comment = 1 point (100 comments = 100 points). I can change any value from 1 to 1000 points per unit in Data Vault → Category Values & Targets. Only approved entries count.'],
-    ['How do I sign in for the first time?', 'On the lock screen, tap Email me a sign-in link. Supabase sends a one-time link to ktfry21@gmail.com. Open it on the same device and the workspace loads. Then go to Data Vault → Master Account to set a password for quick sign-in on any device.'],
-    ['I did not get the sign-in email. What now?', 'Check the spam or promotions folder. Supabase limits sign-in emails to about two per hour, so wait a few minutes before asking again. Once a master password is set, sign in with the email and password instead. Expired links show a clear message on the lock screen; request a fresh one.'],
-    ['How do I open the tracker on another computer or phone?', 'Open the site on that device, sign in with the master email and password (or an email link), and every board loads from Supabase. There is no separate sync step.'],
-    ['What happens when the internet is down?', 'The installed app shell can open from the offline cache, but sign-in and tracker data need Supabase. When the connection returns, sign in again and the boards reload from the cloud. If a save fails, the top-bar pill turns red and the next change or the Save to cloud now button retries it.'],
-    ['How do I back up my data?', 'Open Data Vault and click Download backup. Keep the JSON file on a USB drive, a shared folder, or your own cloud storage. CSV export is there for Excel. Import a backup to restore it into the cloud workspace; every signed-in device then sees the restored data.'],
+    ['How do I sign in for the first time?', 'On the sign-in screen, enter your email and tap Email me a sign-in link. Open the email on the same device and the tracker loads. Then go to Data Vault → Master Users to set a password for quick sign-in on any device.'],
+    ['I did not get the sign-in email. What now?', 'Check the spam or promotions folder. Sign-in emails are limited to about two per hour, so wait a few minutes before asking again. Once your password is set, sign in with the email and password instead. Expired links show a clear message on the sign-in screen; request a fresh one.'],
+    ['Can I add another master user?', 'Yes. Open Data Vault → Master Users, enter their email, and click Add master. A sign-in link goes to their inbox. They can set their own password after they sign in. To remove a master user, click Remove next to their email. The owner account cannot be removed.'],
+    ['How do I open the tracker on another computer or phone?', 'Open the site on that device, sign in with your master email and password (or an email link), and every board shows the same data. There is no separate sync step.'],
+    ['What happens when the internet is down?', 'The installed app can open from its offline cache, but sign-in and saving need a connection. When the connection returns, sign in again and the boards reload. If a save fails, a message tells me. The next change tries again.'],
+    ['How do I back up my data?', 'Open Data Vault and click Download backup. Keep the JSON file on a USB drive, a shared folder, or your own storage. CSV export is there for Excel. Import a backup to restore it; every signed-in device then sees the restored data.'],
     ['Can I change people, shifts, or designations?', 'Yes. Open People to add a person, or open any profile and choose Edit. Wins and history stay attached when I edit a person. An unknown name from a QR submission is added automatically as a Technician on the submitted shift.'],
-    ['Can I fix an entry after I approve it?', 'Approve and Return choices can be undone from the toast right after I click them. If an entry needs a correction after that, log a corrected entry. Ask the master account holder to restore an older JSON backup if a larger rollback is needed. Check quantities against the source before approving.'],
+    ['Can I fix an entry after I approve it?', 'Approve and Return choices can be undone from the toast right after I click them. If an entry needs a correction after that, log a corrected entry. Ask a master user to restore an older JSON backup if a larger rollback is needed. Check quantities against the source before approving.'],
     ['How do I change what each category is worth?', 'Open Data Vault → Category Values & Targets. Set points per unit and the annual target for each category, then click Save values. Every saved win recalculates at once, and every board, ring, and target bar updates. When I track a single month, the target is the yearly target ÷ 12. Defaults are one click away.'],
     ['Can I track a single month?', 'Yes. Open Period in the Filter Deck on any board and pick a month from January 2026 to December 2026. You can also click a month in the Month by Month table on My Tracker. Every board then uses only approved wins dated in that month, and the Momentum Curve highlights that month inside the full season. In a month view the target is the yearly target ÷ 12 (Q4 uses 3/12). My inbox is never filtered: pending wins always wait in Inbox & QR until I approve or return them. Pick YTD 2026 or press Reset to return to the full year.'],
     ['Why does the Shift Arena ignore my shift filter?', 'The arena compares all four shifts. If it applied your shift filter, only one crew would appear. The Big Board still follows the Category filter, and the category-by-category bars and Shift Radar always show all five categories.'],
-    ['What does Clear all data do?', 'It removes every person, win, category value change, target change, and activity entry from the cloud workspace and pushes the empty tracker to every device. It cannot be undone. Download a JSON backup first if I may need the records.'],
+    ['What does Clear all data do?', 'It removes every person, win, category value change, target change, and activity entry and pushes the empty tracker to every device. It cannot be undone. Download a JSON backup first if I may need the records.'],
     ['How does the QR code work?', 'The QR code opens the submit page for this site. People scan it, enter their name and shift, pick one or more categories with quantities, and send. No login is needed, and the public page can only send, never read. I tap Check for new in Inbox & QR, or simply open the app, and each submission waits as a pending win marked via QR until I approve or return it.']
   ];
 
@@ -774,7 +765,7 @@ TTS.pages.guide = function renderGuide() {
 
   const cta = `<section class="panel guide-cta">
     <span class="guide-cta__ico">${icon('bolt')}</span>
-    <div><span class="section-kicker">READY WHEN I AM</span><h2>Every win on my board.</h2><p>Logging a win takes under a minute. QR submissions come to me for approval. Supabase and JSON backups keep it safe.</p></div>
+    <div><span class="section-kicker">READY WHEN I AM</span><h2>Every win on my board.</h2><p>Logging a win takes under a minute. QR submissions come to me for approval. JSON backups keep it safe.</p></div>
     <div class="guide-cta__actions"><button type="button" class="btn btn--gold" data-action="open-win">${icon('bolt')}<span>Log a Win</span></button><a class="btn btn--ghost" href="data.html#values">${icon('sliders')}<span>Category Values</span></a></div>
   </section>`;
 
@@ -788,7 +779,7 @@ TTS.pages.guide = function renderGuide() {
     ${qr}
     ${verification}
     ${backup}
-    ${cloud}
+    ${access}
     ${faq}
     ${cta}
     <footer class="page-foot"><span>${brandMark(22)} Thrive To Strive 95 · Field Guide</span><span>Building 1195 · Four shifts · Five categories · One neon standard.</span></footer>

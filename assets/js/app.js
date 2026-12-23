@@ -43,7 +43,7 @@ const NAV_GROUPS = [
   {
     label: 'SYSTEM',
     items: [
-      { id: 'data', label: 'Data Vault', desc: 'Cloud, values & backup', href: 'data.html', icon: 'database' },
+      { id: 'data', label: 'Data Vault', desc: 'Masters, values & backup', href: 'data.html', icon: 'database' },
       { id: 'guide', label: 'Field Guide', desc: 'How my tracker works', href: 'guide.html', icon: 'bookOpen' }
     ]
   }
@@ -88,12 +88,13 @@ const App = {
     queueTab: 'pending', queueSearch: '', queuePage: 1, queueSelected: new Set(),
     rosterSearch: '', rosterShift: 'all', rosterRole: 'all',
     pendingImport: null, editReturnProfile: null, currentProfileId: null,
-    cloudSnapshots: null, cloudSnapshotsError: false
+    masters: null, mastersError: false
   },
   chart: null,
   toastActions: new Map(),
   modalLastFocus: null,
-  drawerLastFocus: null
+  drawerLastFocus: null,
+  lastCloudError: ''
 };
 
 App.local.metricId = App.filters.category !== 'all' ? App.filters.category : 'ftw';
@@ -276,22 +277,10 @@ function sidebarHTML(page) {
     </div>`;
 }
 
-function syncChipHTML() {
-  const cs = (typeof CloudSync !== 'undefined') ? CloudSync.info() : null;
-  if (!cs || !cs.configured) return `<span class="sync-dot sync-dot--error"></span>${icon('alertTriangle')}<span class="sync-pill__txt">Cloud not configured</span>`;
-  let cls = 'local', ico = 'cloud', label = 'Cloud ready';
-  if (cs.status === 'saving') { cls = 'saving'; ico = 'cloudUpload'; label = 'Saving to cloud…'; }
-  else if (cs.status === 'loading') { cls = 'saving'; ico = 'cloudUpload'; label = 'Loading from cloud…'; }
-  else if (cs.status === 'synced') { cls = 'connected'; ico = 'cloudCheck'; label = 'Cloud synced'; }
-  else if (cs.status === 'error') { cls = 'error'; ico = 'alertTriangle'; label = 'Cloud save failed'; }
-  else if (cs.status === 'signed-out') { cls = 'error'; ico = 'lock'; label = 'Sign in needed'; }
-  return `<span class="sync-dot sync-dot--${cls}"></span>${icon(ico)}<span class="sync-pill__txt">${label}</span>`;
-}
-
 function accountChipHTML() {
   const cs = (typeof CloudSync !== 'undefined') ? CloudSync.info() : null;
   if (!cs || !cs.signedIn || !cs.email) return '';
-  return `<span class="account-chip" title="Signed in as the master account"><span class="account-chip__dot"></span>${icon('shield')}<span class="account-chip__txt">${esc(cs.email)}</span></span>`;
+  return `<span class="account-chip" title="Signed in as ${esc(cs.email)}"><span class="account-chip__dot"></span>${icon('shield')}<span class="account-chip__txt">${esc(cs.email)}</span></span>`;
 }
 
 function topbarHTML(page) {
@@ -302,10 +291,9 @@ function topbarHTML(page) {
     <div class="topbar__spacer"></div>
     <div class="topbar__actions">
       <span class="topbar__account">${accountChipHTML()}</span>
-      <a class="sync-pill" id="syncPill" href="data.html#cloud" title="Cloud status">${syncChipHTML()}</a>
       <a class="icon-btn topbar__guide" href="guide.html" title="Field Guide" aria-label="Field Guide">${icon('bookOpen')}</a>
       <button type="button" class="btn btn--gold btn--sm" data-action="open-win">${icon('plus')}<span>Log a Win</span></button>
-      <button type="button" class="icon-btn topbar__signout" data-action="sign-out" title="Sign out of the master account" aria-label="Sign out">${icon('power')}</button>
+      <button type="button" class="icon-btn topbar__signout" data-action="sign-out" title="Sign out" aria-label="Sign out">${icon('power')}</button>
     </div>`;
 }
 
@@ -316,17 +304,7 @@ function renderShell() {
   if (sidebar) sidebar.innerHTML = sidebarHTML(page);
   if (topbar) topbar.innerHTML = topbarHTML(page);
 }
-function updateSyncPill() {
-  const pill = document.getElementById('syncPill');
-  if (!pill) return;
-  const cs = (typeof CloudSync !== 'undefined') ? CloudSync.info() : null;
-  pill.innerHTML = syncChipHTML();
-  pill.dataset.status = cs && cs.configured ? cs.status : 'error';
-  pill.title = cs && cs.configured
-    ? ((cs.status === 'error' || cs.status === 'signed-out') && cs.message
-        ? cs.message
-        : 'Supabase cloud' + (cs.host ? ' · ' + cs.host : '') + (cs.lastPushedAt ? ' · Last save ' + fmtDateTime(cs.lastPushedAt) : ''))
-    : 'Supabase is not configured.';
+function updateAccountChip() {
   const chip = document.querySelector('.topbar__account');
   if (chip) chip.innerHTML = accountChipHTML();
 }
@@ -1309,7 +1287,6 @@ function renderPage(opts) {
   } else {
     main.innerHTML = `<div class="page"><div class="panel">${emptyState('compass', 'Page not found', 'This page is not registered.')}</div></div>`;
   }
-  updateSyncPill();
   updatePendingBadges();
   if (o.preserve && typeof window.scrollTo === 'function') window.scrollTo(0, y);
 }
@@ -1534,14 +1511,24 @@ function bindGlobalEvents() {
   });
 
   window.addEventListener('tts:supabase', () => {
-    updateSyncPill();
-    if (document.body.dataset.page === 'data' && typeof scheduleVaultRerender === 'function') scheduleVaultRerender();
+    updateAccountChip();
     const cs = (typeof CloudSync !== 'undefined') ? CloudSync.info() : null;
     if (App.authed && cs && cs.configured && !cs.signedIn) {
       App.authed = false;
+      App.lastCloudError = '';
       if (Modal.isOpen()) Modal.close();
       if (Drawer.isOpen()) Drawer.close();
       showAuthGate({ notice: { type: 'info', text: cs.message || 'Your session ended. Sign in again to keep working.' } });
+      return;
+    }
+    /* Saving is silent while it works. A failed save is worth one clear message. */
+    if (App.authed && cs && cs.status === 'error' && cs.message) {
+      if (App.lastCloudError !== cs.message) {
+        App.lastCloudError = cs.message;
+        toast('Could not save your change. ' + cs.message, { type: 'error', icon: 'alertTriangle', duration: 7000 });
+      }
+    } else if (cs && cs.status !== 'error') {
+      App.lastCloudError = '';
     }
   });
 }
@@ -1558,25 +1545,23 @@ function authNoticeHTML(n) {
 
 function authGateHTML(o) {
   const opts = o || {};
-  const cs = (typeof CloudSync !== 'undefined') ? CloudSync.info() : { configured: false, host: '', masterEmail: '' };
-  const email = cs.masterEmail || '';
+  const cs = (typeof CloudSync !== 'undefined') ? CloudSync.info() : { configured: false, host: '', masterEmail: '', lastEmail: '' };
+  const email = cs.lastEmail || cs.masterEmail || '';
   const notice = opts.notice || App.authNotice || null;
-  const slot = authNoticeHTML(notice) + (opts.retry ? `<button type="button" class="btn btn--gold btn--block auth-gate__retry" data-action="auth-retry">${icon('refresh')}<span>Try loading the cloud workspace again</span></button>` : '');
+  const slot = authNoticeHTML(notice) + (opts.retry ? `<button type="button" class="btn btn--gold btn--block auth-gate__retry" data-action="auth-retry">${icon('refresh')}<span>Try again</span></button>` : '');
   let body;
-  if (opts.checking) {
-    body = `<div class="auth-gate__checking"><span class="auth-gate__spinner" aria-hidden="true"></span><span>Checking your secure session…</span></div>`;
-  } else if (!cs.configured) {
-    body = `<div class="auth-gate__notice auth-gate__notice--error" role="alert">${icon('alertTriangle')}<span>Supabase is not configured. Open assets/js/config.js and set supabaseUrl, supabaseAnonKey, and masterEmail.</span></div>`;
+  if (!cs.configured) {
+    body = `<div class="auth-gate__notice auth-gate__notice--error" role="alert">${icon('alertTriangle')}<span>The tracker is not configured. Open assets/js/config.js and set supabaseUrl, supabaseAnonKey, and masterEmail.</span></div>`;
   } else {
     body = `<div class="auth-gate__slot">${slot}</div>
     <form id="authForm" class="auth-gate__form" novalidate autocomplete="on">
       <label class="field">
-        <span class="field__label">Master email</span>
-        <span class="field__control auth-gate__locked">${icon('shield')}<input type="email" name="email" value="${esc(email)}" readonly aria-readonly="true" autocomplete="username" aria-label="Master email"></span>
+        <span class="field__label">Email</span>
+        <span class="field__control auth-gate__locked auth-gate__locked--input">${icon('shield')}<input type="email" name="email" id="authEmail" value="${esc(email)}" placeholder="you@example.com" autocomplete="username" aria-label="Email" ${!opts.retry && !email ? 'autofocus' : ''}></span>
       </label>
       <label class="field">
         <span class="field__label">Password</span>
-        <input class="input" type="password" name="password" id="authPassword" placeholder="Enter your master password" autocomplete="current-password" ${opts.retry ? '' : 'autofocus'}>
+        <input class="input" type="password" name="password" id="authPassword" placeholder="Enter your password" autocomplete="current-password" ${!opts.retry && email ? 'autofocus' : ''}>
       </label>
       <p class="form-error" id="authError" role="alert" hidden></p>
       <button type="submit" class="btn btn--gold btn--block auth-gate__submit" id="authSubmit">${icon('power')}<span>Sign in</span></button>
@@ -1585,11 +1570,11 @@ function authGateHTML(o) {
     <button type="button" class="btn btn--ghost btn--block" data-action="auth-magic" id="authMagic">${icon('bolt')}<span>Email me a sign-in link</span></button>
     <div class="auth-gate__links">
       <button type="button" class="text-btn" data-action="auth-forgot">${icon('refresh')}Forgot password?</button>
-      <span class="auth-gate__hint">First time here? Use the sign-in link, then set a password in Data Vault → Master Account.</span>
+      <span class="auth-gate__hint">First time here? Use the sign-in link, then set your password in Data Vault → Master Users.</span>
     </div>`;
   }
   return `<div class="auth-gate__bg" aria-hidden="true"></div>
-    <div class="auth-gate__panel" role="dialog" aria-modal="true" aria-label="Master sign in">
+    <div class="auth-gate__panel" role="dialog" aria-modal="true" aria-label="Sign in">
       <div class="auth-gate__brand">
         <span class="auth-gate__badge"><img src="assets/img/mascot-badge.webp" width="64" height="64" alt="" decoding="async"></span>
         <span class="auth-gate__brandtxt"><span class="auth-gate__kicker">BUILDING 1195 · SEASON 2026</span><span class="auth-gate__wordmark">THRIVE TO <b>STRIVE 95</b></span></span>
@@ -1598,10 +1583,9 @@ function authGateHTML(o) {
         <span class="auth-gate__lock">${icon('lock')}</span>
         <span class="eyebrow eyebrow--gold">MY TRACKER · MASTER ACCESS</span>
         <h1>Sign in to my tracker</h1>
-        <p>My tracker lives in Supabase. Sign in with the master account to open my boards on this device.</p>
+        <p>Use your master email and password to open my tracker on this device.</p>
       </div>
       ${body}
-      <div class="auth-gate__foot">${icon('database')}<span>Cloud-backed by Supabase${cs.host ? ' · ' + esc(cs.host) : ''} · No tracker data is stored in this browser</span></div>
     </div>`;
 }
 
@@ -1620,22 +1604,22 @@ function showAuthGate(opts) {
   const o = opts || {};
   App.authed = false;
   if (!o.keepNotice) App.authNotice = o.notice || null;
+  document.body.classList.remove('auth-pending');
   document.body.classList.add('auth-locked');
   const el = authGateEl();
-  el.innerHTML = authGateHTML({ checking: !!o.checking, notice: o.notice || null, retry: !!o.retry });
+  el.innerHTML = authGateHTML({ notice: o.notice || null, retry: !!o.retry });
   el.hidden = false;
-  if (!o.checking) {
-    requestAnimationFrame(() => {
-      const f = el.querySelector('[autofocus]') || el.querySelector('#authPassword') || el.querySelector('.auth-gate__panel button');
-      if (f) { try { f.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
-    });
-  }
+  requestAnimationFrame(() => {
+    const f = el.querySelector('[autofocus]') || el.querySelector('#authEmail') || el.querySelector('.auth-gate__panel button');
+    if (f) { try { f.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+  });
 }
 
 function hideAuthGate() {
   const el = document.getElementById('authGate');
   if (el) { el.hidden = true; el.innerHTML = ''; }
   document.body.classList.remove('auth-locked');
+  document.body.classList.remove('auth-pending');
 }
 
 function setAuthNotice(notice) {
@@ -1647,14 +1631,21 @@ function setAuthNotice(notice) {
 async function requestAuthEmail(kind) {
   const magicBtn = document.getElementById('authMagic');
   const errEl = document.getElementById('authError');
+  const emailInput = document.getElementById('authEmail');
+  const email = emailInput ? String(emailInput.value || '').trim() : '';
   if (errEl) errEl.hidden = true;
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    if (emailInput) { try { emailInput.focus(); } catch (e) { /* ignore */ } }
+    showFormError('authError', 'Enter your email address first.');
+    return;
+  }
   if (magicBtn) magicBtn.disabled = true;
   try {
     if (kind === 'magic') {
-      const em = await CloudSync.sendMagicLink();
+      const em = await CloudSync.sendMagicLink(email);
       setAuthNotice({ type: 'ok', text: 'Sign-in link sent to ' + em + '. Open that email on this device and tap the link. It works once and expires soon.' });
     } else {
-      const em = await CloudSync.sendRecovery();
+      const em = await CloudSync.sendRecovery(email);
       setAuthNotice({ type: 'ok', text: 'Password reset link sent to ' + em + '. Open the email and follow the link to choose a new password.' });
     }
   } catch (err) {
@@ -1666,12 +1657,14 @@ async function requestAuthEmail(kind) {
 async function handlePasswordSignIn(form) {
   const errEl = document.getElementById('authError');
   if (errEl) errEl.hidden = true;
+  const email = String(form.email.value || '').trim();
   const pw = String(form.password.value || '');
-  if (!pw) { showFormError('authError', 'Enter your master password, or choose Email me a sign-in link.'); return; }
+  if (!email) { showFormError('authError', 'Enter your email address.'); return; }
+  if (!pw) { showFormError('authError', 'Enter your password, or choose Email me a sign-in link.'); return; }
   const btn = document.getElementById('authSubmit');
   if (btn) { btn.disabled = true; btn.classList.add('is-busy'); }
   try {
-    await CloudSync.signInWithPassword(form.email.value, pw);
+    await CloudSync.signInWithPassword(email, pw);
     await enterApp();
   } catch (err) {
     showFormError('authError', (err && err.message) || 'Sign-in failed. Try again.');
@@ -1705,8 +1698,7 @@ async function enterApp() {
   }
   App.authed = true;
   App.authNotice = null;
-  App.local.cloudSnapshots = null;
-  App.local.cloudSnapshotsError = false;
+  App.lastCloudError = '';
   hideAuthGate();
   const wantNew = new URLSearchParams(location.search).get('action') === 'new';
   if (wantNew) { try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* ignore */ } }
@@ -1718,7 +1710,7 @@ async function enterApp() {
   setTimeout(() => { checkQrSubmissions(false); }, 500);
 }
 
-/* Jump to the section named in the URL hash (#cloud, #master, #scoring…) once the page has rendered. */
+/* Jump to the section named in the URL hash (#master, #values, #scoring…) once the page has rendered. */
 let hashSettleTimer = null;
 function hashTargetEl() {
   const raw = String(location.hash || '').replace(/^#/, '');
@@ -1747,7 +1739,8 @@ function resettleHashScroll() {
 
 async function bootAuth() {
   if (typeof CloudSync === 'undefined' || !CloudSync.CONFIGURED) { showAuthGate({}); return; }
-  showAuthGate({ checking: true });
+  /* Restore the saved session quietly. The page stays hidden behind body.auth-pending
+     until the tracker is ready, so moving between screens never flashes the sign-in panel. */
   const res = await CloudSync.restoreSession();
   if (res.signedIn) {
     App.recoveryPending = !!res.recovery;
@@ -1761,10 +1754,10 @@ async function bootAuth() {
 function openSignOutConfirm() {
   Modal.open(`<div class="modal-head">
       <span class="modal-head__ico">${icon('power')}</span>
-      <div class="modal-head__copy"><span class="eyebrow">MASTER ACCOUNT</span><h2>Sign out?</h2><p>This device will lock and return to the master sign-in screen.</p></div>
+      <div class="modal-head__copy"><span class="eyebrow">MASTER ACCESS</span><h2>Sign out?</h2><p>This device will lock and return to the sign-in screen.</p></div>
       <button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">${icon('x')}</button>
     </div>
-    <div class="confirm-body"><p class="confirm-copy">The tracker stays safe in Supabase. You need the master password or a new email link to sign in again.</p></div>
+    <div class="confirm-body"><p class="confirm-copy">You need your password or a new email sign-in link to sign in again.</p></div>
     <div class="modal-foot">
       <button type="button" class="btn btn--ghost" data-action="close-modal">Cancel</button>
       <button type="button" class="btn btn--gold" data-action="sign-out-confirm">${icon('power')}<span>Sign out</span></button>
@@ -1782,7 +1775,7 @@ function openRecoveryModal() {
     <form id="recoveryForm" class="employee-form" novalidate autocomplete="off">
       <label class="field"><span class="field__label">New password</span><input class="input" type="password" name="password" minlength="8" autocomplete="new-password" placeholder="At least 8 characters" required autofocus></label>
       <label class="field"><span class="field__label">Confirm password</span><input class="input" type="password" name="confirm" minlength="8" autocomplete="new-password" placeholder="Type it again" required></label>
-      <p class="field__help">${icon('info')} The password goes only to Supabase Auth. It is never stored in this app or sent anywhere else.</p>
+      <p class="field__help">${icon('info')} Use this password on any device that opens the tracker.</p>
       <p class="form-error" id="recoveryError" role="alert" hidden></p>
       <div class="modal-foot">
         <button type="button" class="btn btn--ghost" data-action="close-modal">Later</button>
@@ -1803,7 +1796,7 @@ TTS.submitHandlers.push(form => {
   if (btn) btn.disabled = true;
   CloudSync.updatePassword(pw).then(() => {
     Modal.close();
-    toast('Master password saved. You can now sign in with your email and password on any device.', { type: 'success', icon: 'lock', duration: 6500 });
+    toast('Password saved. You can now sign in with your email and password on any device.', { type: 'success', icon: 'lock', duration: 6500 });
   }).catch(err => {
     if (btn) btn.disabled = false;
     showFormError('recoveryError', (err && err.message) || 'Could not save the password. Try again.');
@@ -1823,17 +1816,40 @@ function registerServiceWorker() {
   });
 }
 /* Delete tracker data left in this browser by the old HTML version. The app is
-   cloud-only now: the login session is the only tts95 key allowed in localStorage. */
+   cloud-only now: the login session and the last sign-in email are the only tts95
+   keys allowed in localStorage. */
 function cleanLegacyLocalData() {
   try {
-    const keep = 'tts95.session.v1';
+    const keep = ['tts95.session.v1', 'tts95.lastEmail.v1'];
     const drop = [];
     for (let i = 0; i < localStorage.length; i++) {
       const k = localStorage.key(i);
-      if (k && k.indexOf('tts95.') === 0 && k !== keep) drop.push(k);
+      if (k && k.indexOf('tts95.') === 0 && keep.indexOf(k) === -1) drop.push(k);
     }
     drop.forEach(k => { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } });
   } catch (e) { /* storage can be blocked; sign-in still works */ }
+}
+/* Pick up changes saved by another master user on another device when I come back to
+   the tab. Skipped while a dialog, drawer, or form field is in use. */
+let newerCheckBusy = false;
+async function checkForNewerCloudData() {
+  if (newerCheckBusy || !App.authed || typeof CloudSync === 'undefined' || !CloudSync.CONFIGURED) return;
+  if (Modal.isOpen() || Drawer.isOpen()) return;
+  const ae = document.activeElement;
+  if (ae && ae.matches && ae.matches('input, textarea, select')) return;
+  const cs = CloudSync.info();
+  if (cs.pendingSave || cs.status === 'saving' || cs.status === 'loading') return;
+  newerCheckBusy = true;
+  try {
+    const res = await CloudSync.checkForNewerState();
+    if (res && res.updated && res.data) {
+      Store.replaceAll(res.data, 'cloud-load');
+      App.local.queueSelected.clear();
+      updatePendingBadges();
+      renderPage({ preserve: true });
+    }
+  } catch (e) { /* quiet: the next check tries again */ }
+  newerCheckBusy = false;
 }
 function initApp() {
   cleanLegacyLocalData();
@@ -1841,10 +1857,10 @@ function initApp() {
   bindGlobalEvents();
   window.addEventListener('hashchange', scrollToHashTarget);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible' && App.authed) checkQrSubmissions(false);
+    if (document.visibilityState === 'visible' && App.authed) { checkQrSubmissions(false); checkForNewerCloudData(); }
   });
-  window.addEventListener('online', () => { if (App.authed) checkQrSubmissions(false); });
-  setInterval(() => { if (App.authed && document.visibilityState === 'visible') checkQrSubmissions(false); }, 60000);
+  window.addEventListener('online', () => { if (App.authed) { checkQrSubmissions(false); checkForNewerCloudData(); } });
+  setInterval(() => { if (App.authed && document.visibilityState === 'visible') { checkQrSubmissions(false); checkForNewerCloudData(); } }, 60000);
   registerServiceWorker();
   bootAuth();
 }

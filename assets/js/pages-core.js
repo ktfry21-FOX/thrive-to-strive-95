@@ -405,7 +405,7 @@ TTS.pages.command = function renderCommand() {
     </div>
     <footer class="page-foot">
       <span>${brandMark(22)} Thrive To Strive 95 · My Tracker</span>
-      <span>Season 2026 · Cloud-backed by Supabase · <a href="data.html#values">Category values</a> · <a href="data.html">Data Vault</a></span>
+      <span>Season 2026 · <a href="data.html#values">Category values</a> · <a href="data.html">Data Vault</a></span>
     </footer>
   </div>`;
 };

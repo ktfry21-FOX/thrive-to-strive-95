@@ -19,18 +19,21 @@ No build step, no framework. Fonts, icons, and artwork are local files. The trac
 
 ## Master login and cloud storage
 
-- **Master account:** `ktfry21@gmail.com` (set in `assets/js/config.js` as `masterEmail`). No other account is accepted. Sign-ups are disabled on the Supabase project.
-- **Sign-in:** email + password, or **Email me a sign-in link** (one-time magic link). First sign-in uses the link; set the master password in **Data Vault → Master Account** after that.
-- **Storage:** all tracker data is one JSON document in Supabase table `tts95_state`, row `id = 'building-1195'`. Every change auto-saves about one second after it happens. Data Vault has **Save to cloud now**, **Reload from cloud**, and **Cloud snapshot** (`tts95_snapshots`, append-only).
-- **Email limit:** Supabase's built-in email service allows 2 sign-in emails per hour for the whole project. If the lock screen shows "Too many sign-in emails were requested", wait and try again. A custom SMTP provider in Supabase (Authentication → SMTP) removes this limit.
-- **No browser save:** tracker data is never written to `localStorage` or `sessionStorage`. Only the login session (`tts95.session.v1`, localStorage) and tab-only filter choices (`tts95.filters`, sessionStorage) are kept on the device.
+- **Owner account:** `ktfry21@gmail.com` (set in `assets/js/config.js` as `masterEmail`). It cannot be removed.
+- **Master users:** the owner adds or removes other master users in **Data Vault → Master Users** (`tts95_masters`). Adding an email sends a sign-in link through the `tts95-admin` Edge Function (an invite for a new account, a magic link for an existing one). Added users set their own password after they sign in. Sign-ups stay disabled on the Supabase project.
+- **Sign-in:** any master email + password, or **Email me a sign-in link** (one-time magic link). First sign-in uses the link; set the password in **Data Vault → Master Users** after that.
+- **Storage (set and forget):** all tracker data is one JSON document in Supabase table `tts95_state`, row `id = 'building-1195'`. Every change auto-saves about one second after it happens. The UI stays quiet about storage and shows no sync pill; a failed save shows one error message and the next change retries. When the tab becomes visible again, the app quietly pulls changes another master saved on another device.
+- **Email limit:** Supabase's built-in email service allows 2 sign-in emails per hour for the whole project. If the sign-in screen shows "Too many sign-in emails were requested", wait and try again. A custom SMTP provider in Supabase (Authentication → SMTP) removes this limit.
+- **No browser save:** tracker data is never written to `localStorage` or `sessionStorage`. Only the login session (`tts95.session.v1`) and the last sign-in email (`tts95.lastEmail.v1`) in localStorage, and tab-only filter choices (`tts95.filters`, sessionStorage), are kept on the device.
 - **Roster:** the workspace starts empty — no pre-filled names.
-- **Backups:** JSON backup download, CSV export (includes Source: Manual or QR, and a Month column such as 2026-03), and JSON import (replaces the cloud workspace after a confirmation). **Clear all data** wipes the cloud workspace back to an empty tracker.
+- **Backups:** JSON backup download, CSV export (includes Source: Manual or QR, and a Month column such as 2026-03), and JSON import (replaces the tracker after a confirmation). **Clear all data** wipes the tracker back to an empty state.
 
 ## Security and Row Level Security
 
-- `tts95_state` and `tts95_snapshots`: Row Level Security allows only the signed-in master account (JWT email `ktfry21@gmail.com`). Any other signed-in account sees no rows and cannot write. `anon` has no privileges (401).
-- `tts95_submissions` (QR intake): `anon` may **insert only** the columns `name, shift, category_id, qty, note`. RLS checks `status = 'new'`, name 1–60 characters, shift 1–4, category in `ot, ftw, mos, moc, rzc`, qty 1–100000, note ≤ 240 characters. Anonymous visitors cannot read, change, or delete rows, and cannot set the date, id, or status. The master account can read `status = 'new'` rows and mark them `imported`. There is no delete grant.
+- `tts95_state`, `tts95_snapshots`, and `tts95_submissions` (master policies): Row Level Security uses `public.tts95_is_master()`, which checks the JWT email against `tts95_masters`. Only master users read or write tracker rows; any other signed-in account sees no rows and cannot write. `anon` has no privileges (401).
+- `tts95_masters`: a signed-in account can read only its own row; master users read the full list, add `master` rows, and remove non-owner rows (never the owner, never themselves).
+- `supabase/functions/tts95-admin`: only a signed-in master user can call it. It sends a sign-in link to an email already on the master list; the service role key stays in the function environment and never reaches the browser.
+- `tts95_submissions` (QR intake): `anon` may **insert only** the columns `name, shift, category_id, qty, note`. RLS checks `status = 'new'`, name 1–60 characters, shift 1–4, category in `ot, ftw, mos, moc, rzc`, qty 1–100000, note ≤ 240 characters. Anonymous visitors cannot read, change, or delete rows, and cannot set the date, id, or status. Master users can read `status = 'new'` rows and mark them `imported`. There is no delete grant.
 - The public page computes nothing secret. Points are calculated in my tracker when I import a submission, using my current category values.
 - The publishable key (`sb_publishable_…`) in `assets/js/config.js` is public by design. Never put a `service_role` or secret key in the app.
 
@@ -63,11 +66,11 @@ Only **approved** wins count toward points, rankings, targets, and honors. Wins 
 | `review.html` | Inbox & QR | QR share panel, Check for new, Approve or Return, stats |
 | `roster.html` | People | Everyone I track, by shift and designation (starts empty) |
 | `awards.html` | Hall of Fame | Champions, category leaders, role MVPs, top shift, Roll of Honor (follows the Period list, including any month) |
-| `data.html` | Data Vault & Cloud | Cloud store, master account, Category Values & Targets, snapshots, JSON/CSV export, import, activity |
-| `guide.html` | Field Guide | Win loop, track by month, category values, QR intake, approvals, JSON backups, cloud + master login, FAQ |
+| `data.html` | Data Vault | Master Users (add, remove, send link), Category Values & Targets, JSON/CSV export, import, activity |
+| `guide.html` | Field Guide | Win loop, track by month, category values, QR intake, approvals, JSON backups, master login, FAQ |
 | `submit.html` | Send a Win (public) | QR landing page: anyone can send one or more completed categories. No login. Insert-only. |
 
-Designations are exactly **Technician**, **Tech Specialist**, **Team Lead**, and **Designate**. Shifts are **Shift 1–4**. All nine tracker pages sit behind the master login gate; `submit.html` is public on purpose.
+Designations are exactly **Technician**, **Tech Specialist**, **Team Lead**, and **Designate**. Shifts are **Shift 1–4**. All nine tracker pages sit behind the master login gate; `submit.html` is public on purpose. Pages stay hidden until the saved session and data load, so moving between screens does not flash the sign-in panel.
 
 ## Brand and app icon
 
@@ -77,7 +80,7 @@ Designations are exactly **Technician**, **Tech Specialist**, **Team Lead**, and
 - `manifest.webmanifest` + `sw.js` make the app installable. Use **Add to Home Screen** in the sidebar:
   - Android / Chrome / Edge: the browser install prompt opens when available; otherwise use the browser menu and choose **Install app** or **Add to Home screen**.
   - iPhone / iPad: tap **Share**, then **Add to Home Screen**.
-- `sw.js` caches the app shell (`tts95-shell-v16`). It serves fresh files when online and falls back to the cache when offline. Tracker data and sign-in need a connection to Supabase.
+- `sw.js` caches the app shell (`tts95-shell-v17`). It serves fresh files when online and falls back to the cache when offline. Tracker data and sign-in need a connection to Supabase.
 
 ## Run locally
 
@@ -105,16 +108,17 @@ assets/css/            tokens, shell, components, responsive, synthwave/neon lay
 assets/js/
   icons.js             inline icon set + mascot brand helpers
   store.js             data model, default rates, editable category values, targets, empty workspace, calculations (no browser save)
-  config.js            Supabase URL, publishable key, master email
-  cloud-sync.js        Supabase Auth + PostgREST client (master login, state load/save, snapshots, QR submissions)
-  app.js               shell, auth gate, cloud boot, charts, radar, modals, filters, QR actions + inbox import
+  config.js            Supabase URL, publishable key, owner email
+  cloud-sync.js        Supabase Auth + PostgREST client (master sign-in and checks, master list, state load/save, QR submissions)
+  app.js               shell, auth gate, quiet boot, charts, radar, modals, filters, QR actions + inbox import
   pages-core.js        My Tracker, Leaderboard, Shift Arena
   pages-vault.js       Metrics Vault, Inbox & QR, People, Hall of Fame
   pages-system.js      Data Vault, Field Guide
   public-submit.js     Public submit page logic (insert-only, anon key)
 assets/fonts/          Orbitron, Chakra Petch, Manrope (WOFF2)
 assets/img/            mascot artwork, app icons, qr-submit.svg, qr-submit.png
-supabase/schema.sql    tables (state, snapshots, submissions), RLS policies, seed row
+supabase/schema.sql    tables (state, snapshots, submissions, masters), RLS policies, seed row
+supabase/functions/tts95-admin/index.ts   Edge Function: sends master sign-in links (invite or magic link)
 sw.js                  offline shell service worker
 manifest.webmanifest   installable app manifest
 vercel.json            static headers

@@ -298,6 +298,9 @@ body { font-size: 14.5px; }
    neon HUD charts, Shift Radar, target rings
    ============================================================ */
 body.auth-locked { overflow: hidden; }
+/* Hide the shell until sign-in and data load finish, so a page change never shows a
+   sign-in panel or an empty shell on the way in. */
+body.auth-pending .app-shell { visibility: hidden; }
 .auth-gate {
   position: fixed; inset: 0; z-index: 240; display: flex; align-items: center; justify-content: center;
   padding: 24px 16px; overflow-y: auto;
@@ -358,6 +361,9 @@ body.auth-locked { overflow: hidden; }
   flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent;
   color: var(--text-2); font-size: 13.5px; font-weight: 600; letter-spacing: 0.01em; cursor: default;
 }
+.auth-gate__locked--input:focus-within { border-color: rgba(255, 179, 31, 0.52); box-shadow: 0 0 0 3px rgba(255, 179, 31, 0.1); }
+.auth-gate__locked--input input { cursor: text; color: #fff; }
+.auth-gate__locked--input input::placeholder { color: var(--dim); font-weight: 500; }
 .auth-gate__submit { height: 46px; margin-top: 2px; font-size: 14px; }
 .auth-gate__submit.is-busy { opacity: 0.65; }
 .auth-gate__divider {
@@ -521,6 +527,26 @@ body.auth-locked { overflow: hidden; }
 .master-form__title { display: inline-flex; align-items: center; gap: 6px; font-family: var(--font-display); font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold-2); }
 .master-form__title .icon { width: 13px; height: 13px; }
 .master-form__foot { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.masters-block { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.masters-list-wrap { min-width: 0; }
+.masters-empty { margin: 0; font-size: 11.5px; line-height: 1.5; color: var(--dim); display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.masters-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.masters-row { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; padding: 8px 10px; border-radius: 12px; border: 1px solid var(--line); background: rgba(0, 0, 0, 0.22); min-width: 0; }
+.masters-row__ico { width: 30px; height: 30px; flex: none; border-radius: 9px; display: grid; place-items: center; background: rgba(255, 179, 31, 0.1); border: 1px solid rgba(255, 179, 31, 0.26); color: var(--gold-2); }
+.masters-row__ico .icon { width: 15px; height: 15px; }
+.masters-row__txt { flex: 1; min-width: 120px; display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.masters-row__txt strong { font-size: 12px; font-weight: 700; color: #fff; overflow-wrap: anywhere; }
+.masters-row__tags { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.masters-tag { font-style: normal; padding: 2px 6px; border-radius: 999px; border: 1px solid rgba(34, 228, 255, 0.28); background: rgba(34, 228, 255, 0.08); color: #bdefff; font-family: var(--font-display); font-size: 8.5px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; }
+.masters-tag--owner { border-color: rgba(255, 179, 31, 0.34); background: rgba(255, 179, 31, 0.1); color: #ffe9b0; }
+.masters-row__actions { display: inline-flex; gap: 5px; flex-wrap: wrap; margin-left: auto; }
+.masters-row__actions .btn { height: 30px; padding: 0 9px; font-size: 10px; gap: 5px; }
+.masters-row__actions .btn .icon { width: 12px; height: 12px; }
+.master-add { display: flex; flex-direction: column; gap: 8px; padding: 12px 13px; border-radius: 14px; border: 1px solid rgba(255, 179, 31, 0.2); background: rgba(255, 179, 31, 0.04); }
+.master-add__row { display: flex; gap: 7px; align-items: stretch; flex-wrap: wrap; }
+.master-add__row .input { flex: 1; min-width: 180px; height: 38px; }
+.master-add__row .btn { height: 38px; flex: none; }
+.master-add .field__help { margin: 0; }
 
 @media (max-width: 1280px) {
   .topbar__account { display: none; }

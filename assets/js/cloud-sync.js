@@ -1,24 +1,26 @@
-/* Thrive To Strive 95 — Supabase cloud backend: master sign-in + cloud-only tracker storage.
+/* Thrive To Strive 95 — Supabase backend: master sign-in + tracker storage.
    Talks to Supabase Auth and PostgREST directly (no library, no build step).
    - The tracker state lives in one Supabase row (table tts95_state, id = config.stateId).
-   - Row Level Security allows only signed-in users. The public client key alone cannot read it.
-   - Only the master account (config.masterEmail) is accepted.
+   - Row Level Security allows only signed-in master users (table tts95_masters).
    - The browser keeps ONLY the sign-in session in localStorage. No tracker data is stored on the device. */
 const CloudSync = (() => {
   const rawCfg = (typeof window !== 'undefined' && window.TTS95_CONFIG) || {};
   const config = Object.assign({
     supabaseUrl: '', supabaseAnonKey: '', masterEmail: '',
-    table: 'tts95_state', snapshotTable: 'tts95_snapshots', submissionTable: 'tts95_submissions', stateId: 'building-1195'
+    table: 'tts95_state', submissionTable: 'tts95_submissions', masterTable: 'tts95_masters', stateId: 'building-1195'
   }, rawCfg);
   const url = String(config.supabaseUrl || '').trim().replace(/\/+$/, '');
   const key = String(config.supabaseAnonKey || '').trim();
-  const masterEmail = String(config.masterEmail || '').trim().toLowerCase();
+  const ownerEmail = String(config.masterEmail || '').trim().toLowerCase();
   const table = String(config.table || 'tts95_state').replace(/[^a-zA-Z0-9_]/g, '') || 'tts95_state';
-  const snapshotTable = String(config.snapshotTable || 'tts95_snapshots').replace(/[^a-zA-Z0-9_]/g, '') || 'tts95_snapshots';
   const submissionTable = String(config.submissionTable || 'tts95_submissions').replace(/[^a-zA-Z0-9_]/g, '') || 'tts95_submissions';
+  const masterTable = String(config.masterTable || 'tts95_masters').replace(/[^a-zA-Z0-9_]/g, '') || 'tts95_masters';
   const stateId = String(config.stateId || 'building-1195');
-  const CONFIGURED = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.supabase\.co$/i.test(url) && key.length > 20 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(masterEmail);
+  const CONFIGURED = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.supabase\.co$/i.test(url) && key.length > 20 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(ownerEmail);
   const SESSION_KEY = 'tts95.session.v1';
+  const LAST_EMAIL_KEY = 'tts95.lastEmail.v1';
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  const NOT_MASTER = 'This email is not a master user. Ask a master user to add it in Data Vault → Master Users.';
 
   /* signed-out | ready | loading | saving | synced | error | off */
   let status = CONFIGURED ? 'signed-out' : 'off';
@@ -26,12 +28,12 @@ const CloudSync = (() => {
   let timer = null;
   let lastPushedAt = null;
   let lastPulledAt = null;
-  let lastSnapshotAt = null;
   let recoveryMode = false;
   let pendingNotice = null;
   let pendingRedirect = null;
   let pendingRedirectType = '';
   let session = readSession();
+  let lastEmail = readLastEmail();
 
   /* ---------- session storage (login only, never tracker data) ---------- */
   function readSession() {
@@ -49,9 +51,17 @@ const CloudSync = (() => {
     session = null;
     try { localStorage.removeItem(SESSION_KEY); } catch (e) { /* ignore */ }
   }
-  function isMasterEmail(email) {
-    return !!masterEmail && String(email || '').trim().toLowerCase() === masterEmail;
+  function readLastEmail() {
+    try { return cleanEmail(localStorage.getItem(LAST_EMAIL_KEY) || ''); } catch (e) { return ''; }
   }
+  function rememberEmail(email) {
+    const em = cleanEmail(email);
+    if (!EMAIL_RE.test(em)) return;
+    lastEmail = em;
+    try { localStorage.setItem(LAST_EMAIL_KEY, em); } catch (e) { /* ignore */ }
+  }
+  function cleanEmail(email) { return String(email == null ? '' : email).trim().toLowerCase(); }
+  function validEmail(email) { return EMAIL_RE.test(cleanEmail(email)); }
   function authError(text) {
     const err = new Error(text || 'Sign in again.');
     err.name = 'AuthError';
@@ -61,9 +71,10 @@ const CloudSync = (() => {
   function info() {
     return {
       configured: CONFIGURED, status, message,
-      signedIn: !!session, email: session && session.user ? session.user.email : '', masterEmail,
-      lastPushedAt, lastPulledAt, lastSnapshotAt,
-      stateId, table, snapshotTable, submissionTable, host: url.replace(/^https:\/\//, '')
+      signedIn: !!session, email: session && session.user ? session.user.email : '',
+      masterEmail: ownerEmail, lastEmail,
+      lastPushedAt, lastPulledAt, pendingSave: timer !== null,
+      stateId, table, submissionTable, masterTable, host: url.replace(/^https:\/\//, '')
     };
   }
   function emit() {
@@ -117,17 +128,17 @@ const CloudSync = (() => {
 
   /* ---------- HTTP helpers ---------- */
   function networkError() {
-    return new Error('Could not reach Supabase. Check your internet connection and try again.');
+    return new Error('Could not reach the server. Check your internet connection and try again.');
   }
   function authErrorText(code, msg, httpStatus) {
-    if (code === 'invalid_credentials' || /invalid login credentials/i.test(msg || '')) return 'That email and password do not match the master account. Use Email me a sign-in link if you have not set a password yet.';
+    if (code === 'invalid_credentials' || /invalid login credentials/i.test(msg || '')) return 'That email and password do not match. Use Email me a sign-in link if you have not set a password yet.';
     if (code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit') return 'Too many sign-in emails were requested. Wait a few minutes and try again, or sign in with your password.';
     if (code === 'email_not_confirmed') return 'This email address is not confirmed yet.';
     if (code === 'user_banned') return 'This account is disabled.';
     if (code === 'weak_password') return 'Choose a stronger password (at least 8 characters).';
-    if (code === 'signup_disabled' || code === 'email_provider_disabled') return 'Email sign-in is turned off for this project.';
+    if (code === 'signup_disabled' || code === 'email_provider_disabled') return 'That email has no sign-in yet. Ask a master user to add it in Data Vault → Master Users.';
     if (httpStatus === 429) return 'Too many attempts. Wait a minute and try again.';
-    return msg || ('Supabase sign-in failed (' + httpStatus + ').');
+    return msg || ('Sign-in failed (' + httpStatus + ').');
   }
   async function authRequest(path, opts) {
     const o = opts || {};
@@ -162,7 +173,7 @@ const CloudSync = (() => {
   }
 
   function sessionFromPayload(p) {
-    if (!p || !p.access_token || !p.user) throw new Error('Supabase did not return a session.');
+    if (!p || !p.access_token || !p.user) throw new Error('Sign-in did not return a session.');
     const now = Math.floor(Date.now() / 1000);
     return {
       access_token: p.access_token,
@@ -171,6 +182,25 @@ const CloudSync = (() => {
       user: { id: p.user.id, email: String(p.user.email || '').trim().toLowerCase() }
     };
   }
+
+  /* Ask the database whether this email is on the master list. The select policy on
+     tts95_masters lets a signed-in account read only its own row, so a removed
+     account gets an empty result. */
+  async function isMasterAccount(email, token) {
+    const em = cleanEmail(email);
+    if (!EMAIL_RE.test(em) || !token) return false;
+    let res;
+    try {
+      res = await fetch(url + '/rest/v1/' + masterTable + '?select=email&email=eq.' + encodeURIComponent(em), {
+        headers: { apikey: key, Authorization: 'Bearer ' + token }, cache: 'no-store'
+      });
+    } catch (e) { throw networkError(); }
+    if (res.status === 401) throw authError('Your session ended. Sign in again.');
+    if (!res.ok) throw new Error('Could not check master access. Try again.');
+    const rows = await res.json().catch(() => []);
+    return Array.isArray(rows) && rows.some(r => cleanEmail(r && r.email) === em);
+  }
+
   async function refreshSession() {
     if (!session || !session.refresh_token) throw authError('Your session ended. Sign in again.');
     /* Another tab may have rotated the tokens already. */
@@ -184,7 +214,7 @@ const CloudSync = (() => {
       if (err && (err.status === 400 || err.status === 401)) {
         /* Another tab may have rotated the token while this request was in flight. */
         const other = readSession();
-        if (other && other.access_token && other.refresh_token && other.refresh_token !== usedToken && isMasterEmail(other.user && other.user.email)) {
+        if (other && other.access_token && other.refresh_token && other.refresh_token !== usedToken) {
           session = other;
           return session;
         }
@@ -193,20 +223,19 @@ const CloudSync = (() => {
       throw err;
     }
     const next = sessionFromPayload(p);
-    if (!isMasterEmail(next.user.email)) {
+    const ok = await isMasterAccount(next.user.email, next.access_token);
+    if (!ok) {
       clearSession();
-      throw authError('This account is not the master account (' + masterEmail + ').');
+      status = CONFIGURED ? 'signed-out' : 'off';
+      throw authError(NOT_MASTER);
     }
     writeSession(next);
+    rememberEmail(next.user.email);
     emit();
     return next;
   }
   async function ensureSession() {
-    if (!session) throw authError('Sign in to open the cloud workspace.');
-    if (!isMasterEmail(session.user && session.user.email)) {
-      clearSession();
-      throw authError('This account is not the master account (' + masterEmail + ').');
-    }
+    if (!session) throw authError('Sign in to open the tracker.');
     const now = Math.floor(Date.now() / 1000);
     if (session.expires_at && session.expires_at - now >= 90) return session;
     try {
@@ -244,14 +273,20 @@ const CloudSync = (() => {
     if (text) { try { payload = JSON.parse(text); } catch (e) { payload = text; } }
     if (!res.ok) {
       const detail = payload && typeof payload === 'object' ? (payload.message || payload.hint || payload.details || payload.error || '') : '';
+      const code = payload && typeof payload === 'object' ? (payload.code || '') : '';
       if (res.status === 401 || res.status === 403) {
         if (/jwt|token|expired/i.test(detail)) { clearSession(); status = 'signed-out'; message = 'Your session ended. Sign in again.'; emit(); throw authError(message); }
-        throw new Error('Supabase refused the request for this account. Check the Row Level Security rules in supabase/schema.sql.' + (detail ? ' (' + detail + ')' : ''));
+        throw new Error('This account cannot open the tracker. Ask a master user to check your access in Data Vault → Master Users.' + (detail ? ' (' + detail + ')' : ''));
       }
       if (res.status === 404 || /relation .* does not exist|schema cache/i.test(detail)) {
-        throw new Error('Supabase could not find the cloud table. Run supabase/schema.sql in the SQL Editor.' + (detail ? ' (' + detail + ')' : ''));
+        throw new Error('The tracker backend is not ready. Run supabase/schema.sql in the SQL Editor.' + (detail ? ' (' + detail + ')' : ''));
       }
-      throw new Error(detail || ('Supabase request failed (' + res.status + ').'));
+      if (res.status === 409 || code === '23505') {
+        const dup = new Error('That email is already a master user.');
+        dup.code = 'duplicate';
+        throw dup;
+      }
+      throw new Error(detail || ('Request failed (' + res.status + ').'));
     }
     return payload;
   }
@@ -265,7 +300,7 @@ const CloudSync = (() => {
     emit();
   }
   function requireConfig() {
-    if (!CONFIGURED) { const e = new Error('Supabase is not configured.'); e.name = 'NotConfiguredError'; throw e; }
+    if (!CONFIGURED) { const e = new Error('The backend is not configured.'); e.name = 'NotConfiguredError'; throw e; }
   }
   function redirectTarget() {
     if (typeof location === 'undefined' || location.protocol === 'file:') return 'https://thrive-to-strive-95.vercel.app/';
@@ -274,7 +309,7 @@ const CloudSync = (() => {
 
   /* ---------- AUTH ---------- */
   async function restoreSession() {
-    if (!CONFIGURED) { status = 'off'; return { signedIn: false, error: 'Supabase is not configured. Add the project URL and publishable key in assets/js/config.js.' }; }
+    if (!CONFIGURED) { status = 'off'; return { signedIn: false, error: 'The backend is not configured. Add the project URL and publishable key in assets/js/config.js.' }; }
     if (pendingNotice) {
       const notice = pendingNotice; pendingNotice = null;
       status = session ? 'ready' : 'signed-out';
@@ -285,14 +320,15 @@ const CloudSync = (() => {
       const type = pendingRedirectType; pendingRedirectType = '';
       try {
         const user = await authRequest('user', { method: 'GET', token: cand.access_token });
-        const email = String(user.email || '').trim().toLowerCase();
-        if (!user || !user.id || !email) throw new Error('Supabase did not return an account for this link.');
-        if (!isMasterEmail(email)) {
+        const email = cleanEmail(user && user.email);
+        if (!user || !user.id || !email) throw new Error('Sign-in did not return an account for this link.');
+        const ok = await isMasterAccount(email, cand.access_token);
+        if (!ok) {
           await logoutToken(cand.access_token);
-          throw new Error('This link belongs to ' + email + ', not the master account (' + masterEmail + ').');
+          throw new Error(NOT_MASTER);
         }
         const s = Object.assign({}, cand, { user: { id: user.id, email } });
-        writeSession(s);
+        writeSession(s); rememberEmail(email);
         recoveryMode = type === 'recovery';
         status = 'ready'; message = ''; emit();
         return { signedIn: true, recovery: recoveryMode };
@@ -303,12 +339,16 @@ const CloudSync = (() => {
       }
     }
     if (session) {
-      if (!isMasterEmail(session.user && session.user.email)) {
-        clearSession(); status = 'signed-out';
-        return { signedIn: false, error: 'The saved session is not the master account. Sign in again.' };
-      }
       try {
-        await ensureSession();
+        const s = await ensureSession();
+        let ok = true;
+        try { ok = await isMasterAccount(s.user && s.user.email, s.access_token); }
+        catch (e) { if (e && e.name === 'AuthError') throw e; ok = true; /* offline: enterApp shows the retry screen */ }
+        if (!ok) {
+          clearSession(); status = 'signed-out'; message = NOT_MASTER; emit();
+          return { signedIn: false, error: NOT_MASTER };
+        }
+        rememberEmail(s.user && s.user.email);
         status = 'ready'; message = '';
         emit();
         return { signedIn: true, recovery: recoveryMode };
@@ -323,15 +363,17 @@ const CloudSync = (() => {
 
   async function signInWithPassword(email, password) {
     requireConfig();
-    const em = String(email || '').trim().toLowerCase();
-    if (!isMasterEmail(em)) throw new Error('Only the master account (' + masterEmail + ') can sign in.');
-    if (!password) throw new Error('Enter your master password, or choose Email me a sign-in link.');
+    const em = cleanEmail(email);
+    if (!EMAIL_RE.test(em)) throw new Error('Enter your email address.');
+    if (!password) throw new Error('Enter your password, or choose Email me a sign-in link.');
     status = 'loading'; message = ''; emit();
     try {
       const p = await authRequest('token?grant_type=password', { body: { email: em, password: String(password) } });
       const s = sessionFromPayload(p);
-      if (!isMasterEmail(s.user.email)) { await logoutToken(s.access_token); throw new Error('This account is not the master account.'); }
+      const ok = await isMasterAccount(s.user.email, s.access_token);
+      if (!ok) { await logoutToken(s.access_token); throw new Error(NOT_MASTER); }
       writeSession(s);
+      rememberEmail(s.user.email);
       status = 'ready'; message = ''; emit();
       return true;
     } catch (err) {
@@ -343,16 +385,16 @@ const CloudSync = (() => {
 
   async function sendMagicLink(email) {
     requireConfig();
-    const em = String(email || '').trim().toLowerCase() || masterEmail;
-    if (!isMasterEmail(em)) throw new Error('Only the master account (' + masterEmail + ') can sign in.');
+    const em = cleanEmail(email) || lastEmail || ownerEmail;
+    if (!EMAIL_RE.test(em)) throw new Error('Enter your email address first.');
     await authRequest('otp?redirect_to=' + encodeURIComponent(redirectTarget()), { body: { email: em, create_user: false } });
     return em;
   }
 
   async function sendRecovery(email) {
     requireConfig();
-    const em = String(email || '').trim().toLowerCase() || masterEmail;
-    if (!isMasterEmail(em)) throw new Error('Only the master account (' + masterEmail + ') can reset the password.');
+    const em = cleanEmail(email) || lastEmail || ownerEmail;
+    if (!EMAIL_RE.test(em)) throw new Error('Enter your email address first.');
     await authRequest('recover?redirect_to=' + encodeURIComponent(redirectTarget()), { body: { email: em } });
     return em;
   }
@@ -360,7 +402,7 @@ const CloudSync = (() => {
   async function updatePassword(password) {
     requireConfig();
     const pass = String(password || '');
-    if (pass.length < 8) throw new Error('Use at least 8 characters for the master password.');
+    if (pass.length < 8) throw new Error('Use at least 8 characters for your password.');
     const s = await ensureSession();
     try {
       await authRequest('user', { method: 'PUT', token: s.access_token, body: { password: pass } });
@@ -385,10 +427,82 @@ const CloudSync = (() => {
     const tok = session && session.access_token;
     if (tok) await logoutToken(tok);
     clearSession();
-    lastPushedAt = null; lastPulledAt = null; lastSnapshotAt = null;
+    lastPushedAt = null; lastPulledAt = null;
     recoveryMode = false; message = '';
     status = CONFIGURED ? 'signed-out' : 'off';
     emit();
+  }
+
+  /* ---------- MASTER USERS ---------- */
+  async function listMasters() {
+    requireConfig();
+    const rows = await rest(`${masterTable}?select=email,role,created_at&order=created_at.asc`);
+    return Array.isArray(rows) ? rows : [];
+  }
+
+  async function addMaster(email) {
+    requireConfig();
+    const em = cleanEmail(email);
+    if (!EMAIL_RE.test(em)) throw new Error('Enter a valid email address.');
+    let rows;
+    try {
+      rows = await rest(masterTable, {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: { email: em, role: 'master' }
+      });
+    } catch (err) {
+      if (err && err.code === 'duplicate') throw new Error('That email is already a master user.');
+      throw err;
+    }
+    return Array.isArray(rows) && rows.length ? rows[0] : { email: em, role: 'master' };
+  }
+
+  async function removeMaster(email) {
+    requireConfig();
+    const em = cleanEmail(email);
+    if (!EMAIL_RE.test(em)) throw new Error('Enter a valid email address.');
+    if (em === ownerEmail) throw new Error('The owner account cannot be removed.');
+    const rows = await rest(`${masterTable}?email=eq.${encodeURIComponent(em)}`, {
+      method: 'DELETE',
+      headers: { Prefer: 'return=representation' }
+    });
+    if (!Array.isArray(rows) || !rows.length) throw new Error('That master user cannot be removed.');
+    return true;
+  }
+
+  /* Ask the admin function to send a sign-in link (invite for a new account, magic
+     link for an existing one). The service key stays on the server side. */
+  async function sendMasterInvite(email, retried) {
+    requireConfig();
+    const em = cleanEmail(email);
+    if (!EMAIL_RE.test(em)) throw new Error('Enter a valid email address.');
+    const s = await ensureSession();
+    let res;
+    try {
+      res = await fetch(url + '/functions/v1/tts95-admin', {
+        method: 'POST',
+        headers: { apikey: key, Authorization: 'Bearer ' + s.access_token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: em, redirectTo: redirectTarget() }),
+        cache: 'no-store'
+      });
+    } catch (e) { throw networkError(); }
+    if (res.status === 401 && !retried) {
+      try { await refreshSession(); }
+      catch (err) {
+        if (err && err.name === 'AuthError') { clearSession(); status = 'signed-out'; message = err.message; emit(); }
+        throw err;
+      }
+      return sendMasterInvite(em, true);
+    }
+    const text = await res.text();
+    let payload = null;
+    if (text) { try { payload = JSON.parse(text); } catch (e) { payload = null; } }
+    if (!res.ok) {
+      if (res.status === 401) { clearSession(); status = 'signed-out'; message = 'Your session ended. Sign in again.'; emit(); throw authError(message); }
+      throw new Error((payload && payload.error) || 'Could not send the sign-in email. Try again in a moment.');
+    }
+    return payload || { ok: true };
   }
 
   /* ---------- CLOUD DATA ---------- */
@@ -401,7 +515,7 @@ const CloudSync = (() => {
       if (!Array.isArray(rows) || !rows.length) return null;
       lastPulledAt = rows[0].updated_at || new Date().toISOString();
       return { data: rows[0].data, updatedAt: rows[0].updated_at || null };
-    } catch (err) { fail(err, 'Could not load the cloud workspace.'); throw err; }
+    } catch (err) { fail(err, 'Could not load the tracker.'); throw err; }
   }
 
   async function push() {
@@ -410,21 +524,28 @@ const CloudSync = (() => {
     status = 'saving'; message = ''; emit();
     try {
       const now = new Date().toISOString();
-      await rest(`${table}?on_conflict=id`, {
+      const rows = await rest(`${table}?on_conflict=id&select=updated_at`, {
         method: 'POST',
-        headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+        headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
         body: { id: stateId, data: Store.exportObject() }
       });
-      lastPushedAt = now; status = 'synced'; message = ''; emit();
+      const savedAt = Array.isArray(rows) && rows[0] && rows[0].updated_at ? rows[0].updated_at : now;
+      lastPushedAt = now; lastPulledAt = savedAt; status = 'synced'; message = ''; emit();
       return { ok: true, at: now };
-    } catch (err) { fail(err, 'Cloud save failed.'); throw err; }
+    } catch (err) {
+      const saveErr = (err && /Could not reach|Failed to fetch|NetworkError|network/i.test(err.message || ''))
+        ? new Error('Check your internet connection. The next change will try again.')
+        : err;
+      fail(saveErr, 'Could not save. The next change will try again.');
+      throw saveErr;
+    }
   }
 
   async function pull() {
     const row = await fetchState();
     if (!row) {
-      status = 'ready'; message = 'No cloud copy exists yet. Save first.'; emit();
-      throw new Error('No cloud copy exists yet. Save to the cloud first.');
+      status = 'ready'; message = 'No saved copy exists yet.'; emit();
+      throw new Error('No saved copy exists yet. Save first.');
     }
     const data = Store.validateImport(row.data);
     lastPulledAt = row.updatedAt || new Date().toISOString();
@@ -432,31 +553,29 @@ const CloudSync = (() => {
     return { data, updatedAt: lastPulledAt };
   }
 
-  async function snapshot(label) {
+  /* Quiet check for changes saved by another master user on another device.
+     Returns { updated: false } when this device already has the newest copy. */
+  async function checkForNewerState() {
     requireConfig();
-    /* Flush a pending auto-save first so the live row and the snapshot agree. */
-    if (timer !== null) { clearTimeout(timer); timer = null; await push(); }
-    status = 'saving'; message = ''; emit();
+    const s = await ensureSession();
+    let res;
     try {
-      const now = new Date().toISOString();
-      await rest(snapshotTable, {
-        method: 'POST',
-        headers: { Prefer: 'return=minimal' },
-        body: { label: label || ('Manual snapshot · ' + now.slice(0, 16).replace('T', ' ') + ' UTC'), data: Store.exportObject() }
+      res = await fetch(url + '/rest/v1/' + table + '?id=eq.' + encodeURIComponent(stateId) + '&select=updated_at&limit=1', {
+        headers: { apikey: key, Authorization: 'Bearer ' + s.access_token, Accept: 'application/json' }, cache: 'no-store'
       });
-      lastSnapshotAt = now; status = 'synced'; message = ''; emit();
-      return { ok: true, at: now };
-    } catch (err) { fail(err, 'Snapshot failed.'); throw err; }
-  }
-
-  async function listSnapshots() {
-    requireConfig();
-    const rows = await rest(`${snapshotTable}?select=id,label,created_at&order=created_at.desc&limit=6`);
-    return Array.isArray(rows) ? rows : [];
+    } catch (e) { throw networkError(); }
+    if (!res.ok) return { updated: false };
+    const rows = await res.json().catch(() => []);
+    const remoteAt = Array.isArray(rows) && rows[0] ? rows[0].updated_at : null;
+    if (!remoteAt) return { updated: false };
+    if (lastPulledAt && new Date(remoteAt).getTime() <= new Date(lastPulledAt).getTime()) return { updated: false };
+    const row = await fetchState();
+    if (!row || !row.data) return { updated: false };
+    return { updated: true, data: row.data };
   }
 
   /* ---------- QR SUBMISSIONS ----------
-     The public form can only INSERT rows (status 'new'). The master account can read
+     The public form can only INSERT rows (status 'new'). Master users can read
      those rows and flip them to 'imported'. Nothing else is allowed by RLS. */
   async function fetchNewSubmissions() {
     requireConfig();
@@ -477,7 +596,7 @@ const CloudSync = (() => {
   function schedulePush(delay) {
     if (!CONFIGURED || !session) return;
     clearTimeout(timer);
-    timer = setTimeout(() => { timer = null; push().catch(() => { /* status + chip show the error */ }); }, typeof delay === 'number' ? delay : 700);
+    timer = setTimeout(() => { timer = null; push().catch(() => { /* the error notice is shown by the app shell */ }); }, typeof delay === 'number' ? delay : 700);
   }
 
   if (typeof window !== 'undefined') {
@@ -492,7 +611,7 @@ const CloudSync = (() => {
         /* Signed out in another tab: lock this tab too. */
         if (session) {
           clearTimeout(timer); timer = null;
-          session = null; lastPushedAt = null; lastPulledAt = null; lastSnapshotAt = null;
+          session = null; lastPushedAt = null; lastPulledAt = null;
           message = ''; status = CONFIGURED ? 'signed-out' : 'off';
           emit();
         }
@@ -512,6 +631,7 @@ const CloudSync = (() => {
 
   return {
     CONFIGURED, info, restoreSession, signInWithPassword, sendMagicLink, sendRecovery, updatePassword, signOut,
-    fetchState, push, pull, snapshot, listSnapshots, schedulePush, fetchNewSubmissions, markSubmissionImported
+    listMasters, addMaster, removeMaster, sendMasterInvite,
+    fetchState, push, pull, checkForNewerState, schedulePush, fetchNewSubmissions, markSubmissionImported
   };
 })();
