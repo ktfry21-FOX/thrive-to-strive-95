@@ -1293,7 +1293,7 @@ function pageTitle(page) {
 }
 /* Jump the viewport with zero animation, even though the page uses smooth scrolling.
    behavior:'instant' is honored right away; the CSS override fallback covers older browsers. */
-function scrollInstantTo(top) {
+function setScrollInstant(top) {
   const y = Math.max(0, Math.round(Number(top) || 0));
   try { window.scrollTo({ top: y, left: 0, behavior: 'instant' }); } catch (e) { /* older browser */ }
   if (Math.abs(window.scrollY - y) > 1) {
@@ -1305,7 +1305,6 @@ function scrollInstantTo(top) {
     requestAnimationFrame(() => { root.style.scrollBehavior = prev; });
   }
 }
-function setScrollInstant(y) { scrollInstantTo(y); }
 function scrollMarginTop(el) {
   try { return parseFloat(getComputedStyle(el).scrollMarginTop) || 0; } catch (e) { return 0; }
 }
@@ -1377,19 +1376,14 @@ function navigate(target, opts) {
   const nextURL = url.pathname + url.search + url.hash;
   /* Remember where this screen was so Back returns to the same spot. */
   try { history.replaceState(Object.assign({}, history.state || {}, { page: pageNow, scrollY: Math.round(window.scrollY) }), '', curURL); } catch (e) { /* ignore */ }
-  if (page === pageNow) {
-    if (nextURL === curURL) {
-      /* Tapping the tab I am already on: jump back to the top. */
-      closeTransientUI();
-      if (url.hash) { const el = hashTargetEl(); if (el) jumpToHashTarget(el, true); }
-      else {
-        try { history.replaceState({ page, scrollY: 0 }, '', curURL); } catch (e) { /* ignore */ }
-        setScrollInstant(0);
-      }
-      return;
+  if (page === pageNow && nextURL === curURL) {
+    /* Tapping the tab I am already on: jump back to the top. */
+    closeTransientUI();
+    if (url.hash) { const el = hashTargetEl(); if (el) jumpToHashTarget(el, true); }
+    else {
+      try { history.replaceState({ page, scrollY: 0 }, '', curURL); } catch (e) { /* ignore */ }
+      setScrollInstant(0);
     }
-    try { history.pushState({ page, scrollY: 0 }, '', nextURL); } catch (e) { location.href = nextURL; return; }
-    showPage(page, { scrollY: 0, focus: o.focus !== false });
     return;
   }
   try { history.pushState({ page, scrollY: 0 }, '', nextURL); } catch (e) { location.href = nextURL; return; }
@@ -1552,7 +1546,7 @@ Object.assign(TTS.actions, {
   'print-qr': () => printQrPoster(),
   'auth-magic': () => requestAuthEmail('magic'),
   'auth-forgot': () => requestAuthEmail('recovery'),
-  'auth-retry': () => { enterApp(); },
+  'auth-retry': () => { startBootWatch(); enterApp(); },
   'sign-out': () => openSignOutConfirm(),
   'sign-out-confirm': async () => {
     Modal.close();
@@ -1696,8 +1690,7 @@ function bindGlobalEvents() {
     if (App.authed && cs && cs.configured && !cs.signedIn) {
       App.authed = false;
       App.lastCloudError = '';
-      if (Modal.isOpen()) Modal.close();
-      if (Drawer.isOpen()) Drawer.close();
+      closeTransientUI();
       showAuthGate({ notice: { type: 'info', text: cs.message || 'Your session ended. Sign in again to keep working.' } });
       return;
     }
@@ -1782,6 +1775,8 @@ function authGateEl() {
 
 function showAuthGate(opts) {
   const o = opts || {};
+  stopBootWatch();
+  initialScrollY = 0;
   App.authed = false;
   if (!o.keepNotice) App.authNotice = o.notice || null;
   document.body.classList.remove('auth-pending');
@@ -1796,6 +1791,7 @@ function showAuthGate(opts) {
 }
 
 function hideAuthGate() {
+  stopBootWatch();
   const el = document.getElementById('authGate');
   if (el) { el.hidden = true; el.innerHTML = ''; }
   document.body.classList.remove('auth-locked');
@@ -1879,15 +1875,20 @@ async function enterApp() {
   App.authed = true;
   App.authNotice = null;
   App.lastCloudError = '';
+  /* A fresh sign-in starts clean: no stale dialog, drawer, sidebar, search, or selection. */
+  closeTransientUI();
+  resetPageLocals();
   const page = pageFromPath(location.pathname) || currentPageId();
   document.body.dataset.page = page;
   document.title = pageTitle(page);
   const wantNew = new URLSearchParams(location.search).get('action') === 'new';
+  const restoreY = wantNew ? 0 : initialScrollY;
+  initialScrollY = 0;
   if (wantNew) { try { history.replaceState({ page, scrollY: 0 }, '', location.pathname + location.hash); } catch (e) { /* ignore */ } }
   updateShellPage(page);
   renderPage({ instant: true });
   scrollToHashTarget(true);
-  if (!location.hash && initialScrollY) { setScrollInstant(initialScrollY); initialScrollY = 0; }
+  if (!location.hash && restoreY) setScrollInstant(restoreY);
   hideAuthGate();
   if (wantNew) openWinModal({});
   if (App.recoveryPending) { App.recoveryPending = false; openRecoveryModal(); }
@@ -1905,7 +1906,7 @@ function hashTargetEl() {
 function jumpToHashTarget(el, instant) {
   if (!el) return;
   if (instant) {
-    scrollInstantTo(window.scrollY + el.getBoundingClientRect().top - scrollMarginTop(el));
+    setScrollInstant(window.scrollY + el.getBoundingClientRect().top - scrollMarginTop(el));
     return;
   }
   try { el.scrollIntoView({ behavior: 'auto', block: 'start' }); } catch (e) { el.scrollIntoView(); }
@@ -1917,11 +1918,38 @@ function scrollToHashTarget(instant) {
   requestAnimationFrame(() => jumpToHashTarget(el));
 }
 
+/* A slow or stalled network must never leave the cold-start splash up forever.
+   If opening the tracker takes more than 12 seconds, show the sign-in screen with Retry. */
+let bootWatchTimer = 0;
+function stopBootWatch() {
+  if (bootWatchTimer) { clearTimeout(bootWatchTimer); bootWatchTimer = 0; }
+}
+function startBootWatch() {
+  stopBootWatch();
+  bootWatchTimer = setTimeout(() => {
+    bootWatchTimer = 0;
+    if (App.authed) return;
+    showAuthGate({
+      notice: { type: 'info', text: 'This is taking longer than expected. Check your internet connection, then try again.' },
+      retry: true
+    });
+  }, 12000);
+}
+
 async function bootAuth() {
   if (typeof CloudSync === 'undefined' || !CloudSync.CONFIGURED) { showAuthGate({}); return; }
-  /* Restore the saved session quietly. The page stays hidden behind body.auth-pending
-     until the tracker is ready, so moving between screens never flashes the sign-in panel. */
-  const res = await CloudSync.restoreSession();
+  /* Restore the saved session quietly. The app waits behind body.auth-pending and the
+     boot splash until the tracker is ready, so the sign-in panel never flashes. */
+  startBootWatch();
+  let res;
+  try { res = await CloudSync.restoreSession(); }
+  catch (err) {
+    showAuthGate({
+      notice: { type: 'error', text: (err && err.message) || 'Could not open the tracker. Check your internet connection and try again.' },
+      retry: true
+    });
+    return;
+  }
   if (res.signedIn) {
     App.recoveryPending = !!res.recovery;
     await enterApp();
