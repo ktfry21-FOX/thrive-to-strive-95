@@ -1,0 +1,23 @@
+name: Sync app
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Fetch, verify, sync
+        run: |
+          set -euo pipefail
+          curl -fsSL -o /tmp/app-upload.tar.gz "https://tmpfiles.org/dl/1798043967.a2c6de016da3dc9e/w4AX4Fh6PHj1/app-upload.tar.gz"
+          echo "c557823f0b0475f55ec1e2f431730eb6dbe13c036465be0025a41b3e3f836d10  /tmp/app-upload.tar.gz" | sha256sum -c -
+          rm -rf /tmp/imported && mkdir -p /tmp/imported
+          tar -xzf /tmp/app-upload.tar.gz -C /tmp/imported
+          rsync -a --delete --exclude '.git' --exclude '.github' /tmp/imported/ ./
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "Sync app from local workspace" || echo "No changes to sync"
+          git push origin HEAD:main
