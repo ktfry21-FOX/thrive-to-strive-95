@@ -116,6 +116,32 @@ TTS.pages.command = function renderCommand() {
     </article>
   </section>`;
 
+  /* Season target rings (neon dials) */
+  const ringDefs = CATEGORY_ORDER.map(id => {
+    const c = CATEGORIES[id];
+    const m = allMetrics.metrics[id];
+    const target = getTarget(id, scope.period);
+    const prog = target > 0 ? clamp((m.value / target) * 100, 0, 100) : 0;
+    const r = 30, C = 2 * Math.PI * r, off = C * (1 - prog / 100);
+    const active = scope.category === id;
+    return `<button type="button" class="ring-gauge${active ? ' is-active' : ''}" style="--c:${c.color};--c-rgb:${c.rgb}" data-action="pick-metric" data-cat="${id}" aria-label="${esc(c.name)}: ${Math.round(prog)} percent of target" aria-pressed="${active}">
+      <span class="ring-gauge__dial">
+        <svg viewBox="0 0 76 76" aria-hidden="true">
+          <circle cx="38" cy="38" r="${r}" class="ring-gauge__track"/>
+          <circle cx="38" cy="38" r="${r}" class="ring-gauge__ticks"/>
+          <circle cx="38" cy="38" r="${r}" class="ring-gauge__val" stroke="${c.color}" stroke-dasharray="${C.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}"/>
+        </svg>
+        <span class="ring-gauge__pct">${Math.round(prog)}<small>%</small></span>
+      </span>
+      <span class="ring-gauge__name">${esc(c.short)}</span>
+      <span class="ring-gauge__sub">${fmtValue(id, m.value)} / ${fmtValue(id, target)} ${esc(c.unitShort || c.unit)}</span>
+    </button>`;
+  }).join('');
+  const ringsHTML = `<section class="panel target-rings-panel">
+    ${sectionHead('TARGET LOCK-ON', 'Season Target Rings', `<span class="head-hint">${icon('target')}Verified progress vs ${esc(period.label)} target · click a ring to focus</span>`)}
+    <div class="ring-gauges">${ringDefs}</div>
+  </section>`;
+
   /* Metric Pulse */
   const metricCards = CATEGORY_ORDER.map((id, idx) => {
     const c = CATEGORIES[id];
@@ -192,7 +218,9 @@ TTS.pages.command = function renderCommand() {
   const lbPreview = `<section class="panel lb-preview">
     ${sectionHead('TOP FIVE', cat ? 'Leaderboard · ' + esc(cat.short) : 'Leaderboard', linkArrow('leaderboard.html', 'Full ladder'))}
     <div class="lb-head"><span>#</span><span></span><span>Teammate</span><span>Shift</span><span>Wins</span><span>${cat ? esc(cat.short) : 'Points'}</span><span></span></div>
-    <div class="lb-list">${lbRows || emptyState('trophy', 'No teammates in view', 'Try a wider shift or designation filter.')}</div>
+    <div class="lb-list">${lbRows || (Store.state.employees.length
+      ? emptyState('trophy', 'No teammates in view', 'Try a wider shift or designation filter.')
+      : emptyState('users', 'Your roster is empty', 'Add the first teammate to start the 2026 season.', `<button type="button" class="btn btn--gold btn--sm" data-action="open-add-employee">${icon('userPlus')}<span>Add Teammate</span></button>`))}</div>
   </section>`;
 
   /* Champion spotlight */
@@ -230,7 +258,7 @@ TTS.pages.command = function renderCommand() {
   } else {
     championHTML = `<section class="panel champion-card champion-card--empty">
       <div class="champion-card__top"><span class="section-kicker">CHAMPION SPOTLIGHT</span></div>
-      ${emptyState('crown', 'The crown is open', 'No verified wins match this view yet. Record a win or reset the filters to crown a leader.')}
+      ${emptyState('crown', 'The crown is open', 'No verified wins match this view yet. Record and verify a win to crown the first leader.')}
     </section>`;
   }
 
@@ -277,6 +305,7 @@ TTS.pages.command = function renderCommand() {
     ${heroHTML}
     ${filterBar(['period', 'category', 'shift', 'role'], `${fmtInt(approved.length)} verified win${approved.length === 1 ? '' : 's'} in view`)}
     ${kpiHTML}
+    ${ringsHTML}
     ${metricSection}
     <div class="grid grid--12">
       <div class="col-8">${chartHTML}</div>
@@ -293,7 +322,7 @@ TTS.pages.command = function renderCommand() {
     </div>
     <footer class="page-foot">
       <span>${brandMark(22)} Thrive To Strive 95 · Building 1195</span>
-      <span>Season 2026 · Saved in this browser · <a href="data.html#supabase">Supabase sync</a> · <a href="data.html">Data Vault</a></span>
+      <span>Season 2026 · Cloud-backed by Supabase · <a href="data.html#cloud">Cloud sync</a> · <a href="data.html">Data Vault</a></span>
     </footer>
   </div>`;
 };
@@ -344,6 +373,9 @@ TTS.pages.leaderboard = function renderLeaderboard() {
     </article>`;
   }).join('')}</section>` : '';
 
+  const emptyRow = !lb.length
+    ? `<tr><td colspan="11">${emptyState('users', 'Your roster is empty', 'Building 1195 starts fresh with no names. Add the first teammate to open the 2026 season.', `<button type="button" class="btn btn--gold btn--sm" data-action="open-add-employee">${icon('userPlus')}<span>Add Teammate</span></button>`)}</td></tr>`
+    : `<tr><td colspan="11">${emptyState('search', 'No teammates match that search', 'Try a different name, designation, or shift.', `<button type="button" class="btn btn--ghost btn--sm" data-action="clear-lb-search">Clear search</button>`)}</td></tr>`;
   const rowsHTML = filtered.length ? filtered.map(r => `<tr class="lb-tr${r.rank <= 3 ? ' is-top' : ''}">
       <td><span class="rank-pill rank-pill--${r.rank <= 3 ? r.rank : 'n'}">${r.rank}</span></td>
       <td>
@@ -357,7 +389,7 @@ TTS.pages.leaderboard = function renderLeaderboard() {
       ${CATEGORY_ORDER.map(id => `<td class="num col-metric${scope.category === id ? ' is-sel' : ''}">${fmtValue(id, r.metrics[id].value)}<small>${esc(CATEGORIES[id].unitShort || '')}</small></td>`).join('')}
       <td class="num td-points"><strong>${fmtInt(r.points)}</strong></td>
       <td class="td-arrow"><button type="button" class="row-arrow" data-action="open-profile" data-id="${esc(r.employee.id)}" aria-label="Open ${esc(r.employee.name)} profile">${icon('chevronRight')}</button></td>
-    </tr>`).join('') : `<tr><td colspan="11">${emptyState('search', 'No teammates match that search', 'Try a different name, designation, or shift.', `<button type="button" class="btn btn--ghost btn--sm" data-action="clear-lb-search">Clear search</button>`)}</td></tr>`;
+    </tr>`).join('') : emptyRow;
 
   const table = `<section class="panel table-panel">
     <div class="table-tools">
@@ -470,6 +502,30 @@ TTS.pages.shifts = function renderShifts() {
     ${buildShiftColumns(showdownItems, { mode: cat ? 'value' : 'points', catId: cat ? cat.id : 'all', unit: cat ? cat.unit : 'pts', unitShort: cat ? cat.unitShort : 'pts', aria: (cat ? cat.name : 'Strive Points') + ' by shift' })}
   </section>`;
 
+  /* Five-axis neon radar: one closed shape per shift across all five metrics */
+  const radarItems = allShifts.map(s => ({
+    short: s.short, label: s.label, color: s.color, points: s.points,
+    values: Object.fromEntries(CATEGORY_ORDER.map(id => [id, s.metrics[id].value]))
+  }));
+  const radarPanel = `<section class="panel shift-radar-panel">
+    ${sectionHead('FIVE-AXIS SCAN', 'Shift Radar', `<span class="chart-pill" style="--c:#22e4ff;--c-rgb:34,228,255">${icon('target')}All five metrics</span>`)}
+    <p class="chart-meta">Each spoke is scaled to the leading crew on that metric, so the widest shape owns the most categories. Raw leader value sits on each axis. All four shifts · ${esc(period.label)}.</p>
+    <div class="radar-layout">
+      ${buildRadar(radarItems, { aria: 'Radar chart comparing four shifts across five metrics' })}
+      <div class="radar-readout">
+        ${CATEGORY_ORDER.map(id => {
+          const c = CATEGORIES[id];
+          const vals = allShifts.map(s => ({ s, v: s.metrics[id].value })).sort((a, b) => b.v - a.v);
+          const top = vals[0];
+          return `<div class="radar-readout__row" style="--c:${c.color};--c-rgb:${c.rgb}">
+            <span class="radar-readout__ico">${icon(c.icon)}</span>
+            <div><small>${esc(c.name)}</small><strong>${top.v > 0 ? esc(top.s.label) + ' leads · ' + fmtValue(id, top.v) + ' ' + esc(c.unit) : 'No verified wins yet'}</strong></div>
+          </div>`;
+        }).join('')}
+      </div>
+    </div>
+  </section>`;
+
   /* Every metric, every shift: five head-to-head bar groups */
   const metricShift = `<section class="metric-shift-section">
     ${sectionHead('EVERY METRIC, EVERY SHIFT', 'Shift vs Shift · Metric by Metric', `<span class="head-hint">${icon('barChart')}Best shift in each metric gets the crown</span>`)}
@@ -575,6 +631,7 @@ TTS.pages.shifts = function renderShifts() {
       <div><span>Scoring view</span><strong>${cat ? esc(cat.name) : 'Strive Points'}</strong></div>
     </div>
     ${showdown}
+    ${radarPanel}
     <section class="shift-grid">${cards}</section>
     ${metricShift}
     ${matrix}

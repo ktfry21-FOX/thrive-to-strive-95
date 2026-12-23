@@ -1,4 +1,23 @@
-/* THRIVE TO STRIVE 95 — Data Vault (backup, export/import, Supabase sync, targets) and Field Guide */
+/* THRIVE TO STRIVE 95 — Data Vault (cloud store, master account, backups, targets) and Field Guide */
+
+let snapshotsLoading = false;
+function fetchCloudSnapshots(force) {
+  if (snapshotsLoading) return;
+  if (!force && Array.isArray(App.local.cloudSnapshots)) return;
+  if (typeof CloudSync === 'undefined' || !CloudSync.info().signedIn) return;
+  snapshotsLoading = true;
+  App.local.cloudSnapshotsError = false;
+  CloudSync.listSnapshots().then(rows => {
+    App.local.cloudSnapshots = rows;
+    App.local.cloudSnapshotsError = false;
+  }).catch(() => {
+    App.local.cloudSnapshots = [];
+    App.local.cloudSnapshotsError = true;
+  }).then(() => {
+    snapshotsLoading = false;
+    scheduleVaultRerender();
+  });
+}
 
 /* ============================================================
    DATA VAULT PAGE
@@ -6,106 +25,136 @@
 TTS.pages.data = function renderData() {
   const s = Store.state;
   const cs = CloudSync.info();
-  const csTone = !cs.configured ? 'warn' : cs.status === 'synced' ? 'connected' : cs.status === 'error' ? 'error' : (cs.status === 'saving' || cs.status === 'loading') ? 'saving' : 'local';
-  const csToneColor = cs.status === 'error' ? '#ff8a93' : !cs.configured ? '#ff9a2e' : cs.status === 'synced' ? '#dbe7f5' : '#22e4ff';
-  const csToneRgb = cs.status === 'error' ? '255,138,147' : !cs.configured ? '255,154,46' : cs.status === 'synced' ? '219,231,245' : '34,228,255';
-  const csTitle = !cs.configured ? 'Supabase sync is not configured yet'
-    : cs.status === 'saving' ? 'Pushing to Supabase…'
+  const csTone = cs.status === 'error' ? 'error' : cs.status === 'synced' ? 'connected' : (cs.status === 'saving' || cs.status === 'loading') ? 'saving' : 'connected';
+  const csColor = cs.status === 'error' ? '#ff8a93' : '#22e4ff';
+  const csRgb = cs.status === 'error' ? '255,138,147' : '34,228,255';
+  const csCardTitle = cs.status === 'error' ? 'Cloud save needs attention'
+    : cs.status === 'saving' ? 'Saving to Supabase…'
     : cs.status === 'loading' ? 'Reading from Supabase…'
-    : cs.status === 'synced' ? 'Connected to ' + esc(cs.host)
-    : cs.status === 'error' ? 'Supabase needs attention' : 'Ready to sync with ' + esc(cs.host);
-  const csDetail = !cs.configured
-    ? 'Add the Project URL and anon key in assets/js/config.js to turn sync on.'
-    : cs.status === 'error' && cs.message ? cs.message
+    : cs.status === 'synced' ? 'Cloud copy is up to date'
+    : 'Connected to Supabase';
+  const csTitle = cs.status === 'error' ? 'Supabase needs attention'
+    : cs.status === 'saving' ? 'Saving to Supabase…'
+    : cs.status === 'loading' ? 'Reading from Supabase…'
+    : cs.status === 'synced' ? 'Connected · ' + esc(cs.host)
+    : 'Connected · ' + esc(cs.host);
+  const csDetail = cs.status === 'error' && cs.message
+    ? cs.message
     : cs.status === 'synced'
-      ? (cs.lastPushedAt ? 'Last push ' + fmtDateTime(cs.lastPushedAt) : 'Cloud copy is current.') + ' · Auto-push ' + (cs.autoPush ? 'on' : 'off')
+      ? (cs.lastPushedAt ? 'Last save ' + fmtDateTime(cs.lastPushedAt) : 'Cloud copy is current.') + ' · Auto-save on'
       : (cs.status === 'saving' || cs.status === 'loading') ? 'Talking to Supabase…'
-      : 'Auto-push ' + (cs.autoPush ? 'on' : 'off') + '. Push now to create or update the cloud copy.';
+      : 'Signed in as ' + esc(cs.email || cs.masterEmail) + '. Auto-save is on: every change pushes about a second after you make it.';
   const emps = empIndex();
   const approved = s.wins.filter(w => w.status === 'approved');
   const pending = s.wins.filter(w => w.status === 'pending');
   const rejected = s.wins.filter(w => w.status === 'rejected');
-  let sizeKb = 0;
-  try { sizeKb = Math.max(1, Math.round(new Blob([JSON.stringify(s)]).size / 1024)); } catch (e) { sizeKb = 0; }
 
   const hero = pageHero({
     eyebrow: 'SYSTEM // DATA VAULT',
     tone: 'cyan',
-    title: 'Data Vault &amp; Cloud Sync',
-    desc: 'Every change saves to this browser right away. Add optional Supabase cloud sync for every device, plus JSON/CSV export and import. No sign-in is needed for local use.',
-    actions: `<button type="button" class="btn btn--ghost" data-action="download-json">${icon('download')}<span>Download backup</span></button><a class="btn btn--gold" href="guide.html#cloud">${icon('bookOpen')}<span>How sync works</span></a>`
+    title: 'Data Vault &amp; Cloud',
+    desc: 'Every teammate, win, target, and activity entry lives in your Supabase cloud workspace. No tracker data is stored in this browser. Sign in with the master account on any device to see the same boards. JSON and CSV backups are here for extra safety.',
+    actions: `<button type="button" class="btn btn--ghost" data-action="download-json">${icon('download')}<span>Download backup</span></button><a class="btn btn--gold" href="guide.html#cloud">${icon('bookOpen')}<span>How the cloud works</span></a>`
   });
 
   const statusCards = `<section class="vault-status-grid">
-    <article class="panel status-card" style="--c:#ffb31f;--c-rgb:255,179,31">
-      <span class="status-card__ico">${icon('hardDrive')}</span>
-      <div class="status-card__body"><span class="section-kicker">LOCAL SAVE</span><strong>Saved in this browser</strong><small>Updated ${timeAgo(s.meta.updatedAt)} · ${sizeKb ? 'about ' + sizeKb + ' KB' : 'local data'}</small></div>
-      <span class="status-card__ok">${icon('checkCircle')}Active</span>
+    <article class="panel status-card" style="--c:${csColor};--c-rgb:${csRgb}">
+      <span class="status-card__ico">${icon('database')}</span>
+      <div class="status-card__body"><span class="section-kicker">CLOUD STORE</span><strong>${csCardTitle}</strong><small>${esc(cs.host || 'Supabase')} · ${cs.lastPushedAt ? 'Last save ' + fmtDateTime(cs.lastPushedAt) : cs.lastPulledAt ? 'Loaded ' + fmtDateTime(cs.lastPulledAt) : 'Connected'}</small></div>
+      <span class="status-card__ok ${cs.status === 'error' ? 'is-muted' : ''}">${icon(cs.status === 'error' ? 'alertTriangle' : 'checkCircle')}${cs.status === 'error' ? 'Check cloud' : 'Supabase'}</span>
     </article>
     <article class="panel status-card" style="--c:#ff9a2e;--c-rgb:255,154,46">
       <span class="status-card__ico">${icon('layers')}</span>
       <div class="status-card__body"><span class="section-kicker">SEASON RECORDS</span><strong>${s.employees.length} teammates · ${s.wins.length} wins</strong><small>${approved.length} verified · ${pending.length} pending · ${rejected.length} returned</small></div>
       <span class="status-card__ok">${icon('activity')}JSON v3</span>
     </article>
-    <article class="panel status-card" style="--c:${csToneColor};--c-rgb:${csToneRgb}">
-      <span class="status-card__ico">${icon('database')}</span>
-      <div class="status-card__body"><span class="section-kicker">SUPABASE CLOUD</span><strong>${cs.configured ? (cs.status === 'error' ? 'Cloud sync needs attention' : cs.status === 'synced' ? 'Cloud copy synced' : 'Connected · ' + esc(cs.host || 'Supabase')) : 'Not configured yet'}</strong><small>${cs.configured ? (cs.lastPushedAt ? 'Last push ' + fmtDateTime(cs.lastPushedAt) : 'No push from this browser yet') : 'Add Supabase for multi-device sync'}</small></div>
-      <span class="status-card__ok ${cs.configured && cs.status !== 'error' ? '' : 'is-muted'}">${icon(cs.configured ? 'checkCircle' : 'info')}${cs.configured ? (cs.status === 'error' ? 'Check setup' : 'Connected') : 'Optional'}</span>
+    <article class="panel status-card" style="--c:#ffb31f;--c-rgb:255,179,31">
+      <span class="status-card__ico">${icon('shield')}</span>
+      <div class="status-card__body"><span class="section-kicker">MASTER ACCOUNT</span><strong>${esc(cs.email || cs.masterEmail)}</strong><small>Signed in · only this account can read or write the tracker</small></div>
+      <span class="status-card__ok">${icon('lock')}Master only</span>
     </article>
   </section>`;
 
-  /* Supabase cloud sync panel */
-  const supabaseActions = !cs.configured
-    ? `<a class="btn btn--gold" href="guide.html#cloud">${icon('bookOpen')}<span>Cloud sync setup</span></a>`
-    : `<button type="button" class="btn btn--gold" data-action="supabase-push" ${cs.status === 'saving' || cs.status === 'loading' ? 'disabled' : ''}>${icon('cloudUpload')}<span>Push to Supabase</span></button>
-       <button type="button" class="btn btn--ghost" data-action="supabase-pull" ${cs.status === 'saving' || cs.status === 'loading' ? 'disabled' : ''}>${icon('rotateCcw')}<span>Pull latest</span></button>
-       <button type="button" class="btn btn--ghost" data-action="supabase-snapshot" ${cs.status === 'saving' || cs.status === 'loading' ? 'disabled' : ''}>${icon('save')}<span>Cloud snapshot</span></button>`;
+  /* Cloud store panel */
+  const busy = cs.status === 'saving' || cs.status === 'loading';
+  const cloudActions = `<button type="button" class="btn btn--gold" data-action="supabase-push" ${busy ? 'disabled' : ''}>${icon('cloudUpload')}<span>Save to cloud now</span></button>
+    <button type="button" class="btn btn--ghost" data-action="supabase-pull" ${busy ? 'disabled' : ''}>${icon('rotateCcw')}<span>Reload from cloud</span></button>
+    <button type="button" class="btn btn--ghost" data-action="supabase-snapshot" ${busy ? 'disabled' : ''}>${icon('save')}<span>Cloud snapshot</span></button>`;
 
-  const supabasePanel = `<section class="panel cloud-panel supabase-panel" id="supabase">
+  const snaps = App.local.cloudSnapshots;
+  let snapHTML;
+  if (App.local.cloudSnapshotsError) snapHTML = `<p class="snap-empty">Could not read snapshots right now. They load again when the cloud answers.</p>`;
+  else if (!Array.isArray(snaps)) snapHTML = `<p class="snap-empty">Loading snapshots…</p>`;
+  else if (!snaps.length) snapHTML = `<p class="snap-empty">No cloud snapshots yet. Use <strong>Cloud snapshot</strong> before big changes to keep a dated copy.</p>`;
+  else snapHTML = `<ul class="snap-list">${snaps.map(sn => `<li class="snap-list__item">
+      <span class="snap-list__ico">${icon('save')}</span>
+      <div><strong>${esc(sn.label || 'Cloud snapshot')}</strong><small>${timeAgo(sn.created_at)} · ${esc(fmtDateTime(sn.created_at))}</small></div>
+    </li>`).join('')}</ul>`;
+
+  const cloudPanel = `<section class="panel cloud-panel supabase-panel" id="cloud">
     <div class="cloud-panel__grid">
       <div class="cloud-panel__main">
         <div class="cloud-head">
           <span class="cloud-head__ico cloud-head__ico--supabase">${icon('database')}</span>
-          <div><span class="section-kicker">SUPABASE CLOUD SYNC</span><h2>${cs.configured ? 'Keep every device on the same scoreboard' : 'Add Supabase to sync every device'}</h2></div>
+          <div><span class="section-kicker">SUPABASE CLOUD BACKEND</span><h2>One private workspace. Every device.</h2></div>
         </div>
-        ${cs.configured
-          ? `<p class="cloud-desc">This browser still works offline. With Supabase on, every change is pushed to <code>${esc(cs.table)}</code> as workspace <code>${esc(cs.stateId)}</code>. Pull on another device to load the newest cloud copy.</p>
-             <div class="cloud-status cloud-status--${csTone}"><span class="cloud-status__dot"></span><div><strong>${csTitle}</strong><span>${esc(csDetail)}</span></div></div>
-             <div class="cloud-actions">${supabaseActions}</div>
-             <label class="switch-row"><span class="switch"><input type="checkbox" data-supabase-auto ${cs.autoPush ? 'checked' : ''}><i></i></span><span><strong>Auto-push changes to Supabase</strong><small>Waits about 1.5 seconds after each change, then upserts the workspace row. Turn off to use Push to Supabase only.</small></span></label>`
-          : `<p class="cloud-desc">Supabase stores the tracker in a hosted Postgres table so every shift sees the same numbers. The sync client is already built into this app. You only need to connect a project.</p>
-             <div class="callout callout--gold">${icon('info')}<div><strong>Three setup steps</strong><p>1. Create a Supabase project. 2. Run <code>supabase/schema.sql</code> in the SQL Editor. 3. Paste the Project URL and anon key into <code>assets/js/config.js</code>. The anon key is a public client key, so never use a service_role key here.</p></div></div>
-             <div class="cloud-actions">${supabaseActions}</div>`}
+        <p class="cloud-desc">The tracker saves to the <code>${esc(cs.table)}</code> row <code>${esc(cs.stateId)}</code> in your Supabase project. Every change pushes automatically about a second after you make it. Sign in on another phone, tablet, or computer and the same numbers load from the cloud. This browser keeps only your sign-in session, never a tracker copy.</p>
+        <div class="cloud-status cloud-status--${csTone}"><span class="cloud-status__dot"></span><div><strong>${csTitle}</strong><span>${esc(csDetail)}</span></div></div>
+        <div class="cloud-actions">${cloudActions}</div>
+        <p class="cloud-privacy-note">${icon('shield')}<span>The publishable key in <code>assets/js/config.js</code> is public. Row Level Security lets only the signed-in master account read or write <code>${esc(cs.table)}</code>. Anyone else is refused, and no service key is ever placed in the app.</span></p>
       </div>
       <aside class="cloud-panel__side">
         <div class="cloud-file-card">
           <div class="cloud-file-card__head">
-            <span class="folder-chip">${icon('database')}${cs.configured ? esc(cs.host) : 'Supabase project'}</span>
-            <span class="file-state ${cs.configured ? (cs.status === 'error' ? 'file-state--err' : 'file-state--ok') : ''}">${icon(cs.configured ? 'link' : 'info')}${cs.configured ? (cs.status === 'error' ? 'Needs attention' : 'Configured') : 'Not configured'}</span>
+            <span class="folder-chip">${icon('database')}${esc(cs.host)}</span>
+            <span class="file-state ${cs.status === 'error' ? 'file-state--err' : 'file-state--ok'}">${icon(cs.status === 'error' ? 'alertTriangle' : 'link')}${cs.status === 'error' ? 'Needs attention' : 'Connected'}</span>
           </div>
           <div class="file-row"><span class="file-ico">${icon('layers')}</span><div><strong>${esc(cs.table)}</strong><small>Workspace row · id = ${esc(cs.stateId)}</small></div></div>
           <div class="file-row file-row--sub"><span class="file-ico">${icon('save')}</span><div><strong>${esc(cs.snapshotTable)}</strong><small>Append-only cloud snapshots</small></div></div>
-          <div class="file-row file-row--sub"><span class="file-ico">${icon('refresh')}</span><div><strong>Last push</strong><small>${cs.lastPushedAt ? esc(fmtDateTime(cs.lastPushedAt)) : 'No push from this browser yet'}</small></div></div>
+          <div class="file-row file-row--sub"><span class="file-ico">${icon('cloudUpload')}</span><div><strong>Last save</strong><small>${cs.lastPushedAt ? esc(fmtDateTime(cs.lastPushedAt)) : 'No save from this session yet'}</small></div></div>
+          <div class="file-row file-row--sub"><span class="file-ico">${icon('download')}</span><div><strong>Last cloud load</strong><small>${cs.lastPulledAt ? esc(fmtDateTime(cs.lastPulledAt)) : 'Not loaded yet'}</small></div></div>
         </div>
-        <ol class="cloud-steps">
-          <li><span>1</span><div><strong>Configure once</strong><small>Set the URL and anon key in <code>assets/js/config.js</code>.</small></div></li>
-          <li><span>2</span><div><strong>Push from this browser</strong><small>The first push creates the workspace row.</small></div></li>
-          <li><span>3</span><div><strong>Pull on other devices</strong><small>Open Data Vault and choose Pull latest. You confirm before local data is replaced.</small></div></li>
-        </ol>
-        <div class="future-note">${icon('lock')}<div><strong>Local-first by design</strong><p>Local saves always work. Supabase sync is optional, and data stays in a project you own.</p></div></div>
+        <div class="snap-block">
+          <span class="section-kicker">RECENT SNAPSHOTS</span>
+          ${snapHTML}
+        </div>
       </aside>
     </div>
-    <div class="cloud-privacy">${icon('shield')} The anon key is public by design and protected by the Row Level Security rules in <code>supabase/schema.sql</code>. Use Supabase Auth for private data.</div>
+  </section>`;
+
+  /* Master account panel */
+  const masterPanel = `<section class="panel master-panel" id="master">
+    ${sectionHead('MASTER ACCESS', 'Master Account', `<span class="head-hint">${icon('lock')}Only this account opens the boards</span>`)}
+    <div class="master-grid">
+      <div class="master-card">
+        <span class="master-card__ico">${icon('shield')}</span>
+        <div class="master-card__txt"><span class="section-kicker">SIGNED IN AS</span><strong>${esc(cs.email || cs.masterEmail)}</strong><small>Master login for ${esc(cs.host)} · workspace <code>${esc(cs.stateId)}</code></small></div>
+        <span class="file-state file-state--ok">${icon('checkCircle')}Master</span>
+      </div>
+      <form id="passwordForm" class="master-form" novalidate autocomplete="off">
+        <span class="master-form__title">${icon('lock')}Set or change the master password</span>
+        <div class="field-row">
+          <label class="field"><span class="field__label">New password</span><input class="input" type="password" name="password" id="masterPassword" minlength="8" autocomplete="new-password" placeholder="At least 8 characters" required></label>
+          <label class="field"><span class="field__label">Confirm password</span><input class="input" type="password" name="confirm" id="masterPassword2" minlength="8" autocomplete="new-password" placeholder="Type it again" required></label>
+        </div>
+        <p class="field__help">${icon('info')}<span>Use this password with <strong>${esc(cs.masterEmail)}</strong> to sign in on any device. It goes only to Supabase Auth and is never stored in this app. First sign-in? Use <strong>Email me a sign-in link</strong> on the lock screen, then set the password here.</span></p>
+        <p class="form-error" id="passwordError" role="alert" hidden></p>
+        <div class="master-form__foot">
+          <button type="submit" class="btn btn--gold btn--sm">${icon('lock')}<span>Save master password</span></button>
+          <button type="button" class="btn btn--ghost btn--sm" data-action="sign-out">${icon('power')}<span>Sign out</span></button>
+        </div>
+      </form>
+    </div>
   </section>`;
 
   /* Backup & transfer */
   const backupPanel = `<section class="panel backup-panel">
-    ${sectionHead('QUICK BACKUP & TRANSFER', 'Backup, Import &amp; Export', `<span class="head-hint">${icon('shield')}No account needed</span>`)}
+    ${sectionHead('EXTRA SAFETY NET', 'Backup, Import &amp; Export', `<span class="head-hint">${icon('shield')}JSON file · works anywhere</span>`)}
     <div class="backup-grid">
       <div class="backup-tile">
         <span class="backup-tile__ico" style="--c:#ffb31f;--c-rgb:255,179,31">${icon('download')}</span>
         <h3>Download JSON backup</h3>
-        <p>One file with every teammate, win, target, and activity entry. Keep it on a USB drive, a shared folder, or your own cloud storage.</p>
+        <p>One file with every teammate, win, target, and activity entry from the cloud workspace. Keep it on a USB drive or your own storage.</p>
         <button type="button" class="btn btn--gold btn--sm" data-action="download-json">${icon('download')}<span>Download backup (.json)</span></button>
       </div>
       <div class="backup-tile">
@@ -117,19 +166,19 @@ TTS.pages.data = function renderData() {
       <div class="backup-tile">
         <span class="backup-tile__ico" style="--c:#ff7a2f;--c-rgb:255,122,47">${icon('upload')}</span>
         <h3>Import a backup</h3>
-        <p>Restore from a JSON backup file. You will see what is inside before anything replaces your local data.</p>
+        <p>Restore a JSON backup into the cloud workspace. You see what is inside before anything replaces the cloud copy.</p>
         <label class="btn btn--ghost btn--sm file-btn">${icon('upload')}<span>Choose backup file…</span><input type="file" id="importFile" accept=".json,application/json" data-import-file aria-label="Choose a JSON backup file"></label>
       </div>
     </div>
     <div class="backup-panel__foot">
-      <span>${icon('info')} Importing replaces all local data. Download a backup first if you are unsure.</span>
-      <button type="button" class="btn btn--danger-ghost btn--sm" data-action="reset-demo">${icon('refresh')}<span>Reset to demo data</span></button>
+      <span>${icon('info')} Importing replaces the cloud workspace for every device. Download a backup first if you are unsure.</span>
+      <button type="button" class="btn btn--danger-ghost btn--sm" data-action="wipe-data">${icon('trash')}<span>Clear all data</span></button>
     </div>
   </section>`;
 
   /* Targets */
   const targetsPanel = `<section class="panel targets-panel">
-    ${sectionHead('SEASON GOALS', 'Season Targets', `<span class="head-hint">${icon('target')}Drives progress bars</span>`)}
+    ${sectionHead('SEASON GOALS', 'Season Targets', `<span class="head-hint">${icon('target')}Drives progress bars and rings</span>`)}
     <p class="chart-meta">Set the annual verified target for each metric in its own unit (days, flows, orders, comments). Smaller periods scale the target automatically (Q4 uses 34%, December uses 12%).</p>
     <form id="targetsForm" class="targets-form" novalidate autocomplete="off">
       ${CATEGORY_ORDER.map(id => {
@@ -141,7 +190,7 @@ TTS.pages.data = function renderData() {
       }).join('')}
       <p class="form-error" id="targetsError" role="alert" hidden></p>
       <div class="targets-form__foot">
-        <span>${icon('info')} Changes recalculate Metric Pulse, the Metrics Vault, and every target bar.</span>
+        <span>${icon('info')} Changes save to Supabase and recalculate Metric Pulse, the Metrics Vault, and every target bar.</span>
         <div>
           <button type="button" class="btn btn--ghost btn--sm" data-action="targets-reset">${icon('rotateCcw')}<span>Defaults</span></button>
           <button type="submit" class="btn btn--gold btn--sm">${icon('save')}<span>Save targets</span></button>
@@ -162,16 +211,19 @@ TTS.pages.data = function renderData() {
     </div>
   </section>`;
 
+  if (App.local.cloudSnapshots === null && !App.local.cloudSnapshotsError) setTimeout(() => fetchCloudSnapshots(false), 0);
+
   return `<div class="page page--data">
     ${hero}
     ${statusCards}
-    ${supabasePanel}
+    ${cloudPanel}
+    ${masterPanel}
     <div class="grid grid--12">
       <div class="col-7">${backupPanel}</div>
       <div class="col-5">${targetsPanel}</div>
     </div>
     ${activityPanel}
-    <footer class="page-foot"><span>${brandMark(22)} Thrive To Strive 95 · Data Vault</span><span>Format: versioned JSON (v3) · Local save + optional Supabase cloud + JSON backup.</span></footer>
+    <footer class="page-foot"><span>${brandMark(22)} Thrive To Strive 95 · Data Vault</span><span>Format: versioned JSON (v3) · Cloud-backed by Supabase · JSON backup for export and restore.</span></footer>
   </div>`;
 };
 
@@ -224,38 +276,42 @@ function importPreviewHTML(kind, data, sourceName) {
     pending: data.wins.filter(w => w.status === 'pending').length
   };
   const local = Store.state;
+  const cs = CloudSync.info();
   const remotePts = sum(data.wins.filter(w => w.status === 'approved'), w => w.points);
   const localPts = sum(local.wins.filter(w => w.status === 'approved'), w => w.points);
-  const title = kind === 'supabase' ? 'Load from Supabase?' : 'Replace local data with this backup?';
-  const sourceLine = kind === 'supabase'
-    ? `This is the newest cloud copy in <strong>${esc(CloudSync.info().table)}</strong>${CloudSync.info().host ? ' on ' + esc(CloudSync.info().host) : ''}.`
+  const isCloudCopy = kind === 'supabase';
+  const title = isCloudCopy ? 'Reload the newest cloud copy?' : 'Replace the cloud workspace with this backup?';
+  const sourceLine = isCloudCopy
+    ? `This reads the newest saved copy from <strong>${esc(cs.table)}</strong> on ${esc(cs.host)}.`
     : `Selected file: <strong>${esc(sourceName || 'backup.json')}</strong>.`;
   return `<div class="modal-head">
-      <span class="modal-head__ico">${icon(kind === 'supabase' ? 'database' : 'upload')}</span>
-      <div class="modal-head__copy"><span class="eyebrow">RESTORE BACKUP</span><h2>${title}</h2><p>${sourceLine}</p></div>
+      <span class="modal-head__ico">${icon(isCloudCopy ? 'database' : 'upload')}</span>
+      <div class="modal-head__copy"><span class="eyebrow">${isCloudCopy ? 'CLOUD RELOAD' : 'RESTORE BACKUP'}</span><h2>${title}</h2><p>${sourceLine}</p></div>
       <button type="button" class="icon-btn modal-close" data-action="import-cancel" aria-label="Close dialog">${icon('x')}</button>
     </div>
     <div class="confirm-body">
       <div class="confirm-compare">
         <div class="confirm-col confirm-col--incoming">
-          <span class="section-kicker">INCOMING BACKUP</span>
+          <span class="section-kicker">${isCloudCopy ? 'CLOUD COPY' : 'INCOMING BACKUP'}</span>
           <strong>${counts.wins} wins · ${fmtInt(remotePts)} pts</strong>
           <span>${counts.emp} teammates · ${counts.approved} verified · ${counts.pending} pending</span>
           <small>Last saved ${data.meta && data.meta.updatedAt ? fmtDateTime(data.meta.updatedAt) : 'unknown date'}</small>
         </div>
         <span class="confirm-arrow">${icon('arrowRight')}</span>
         <div class="confirm-col">
-          <span class="section-kicker">CURRENT LOCAL DATA</span>
+          <span class="section-kicker">CURRENT ${isCloudCopy ? 'SCREEN DATA' : 'CLOUD WORKSPACE'}</span>
           <strong>${local.wins.length} wins · ${fmtInt(localPts)} pts</strong>
           <span>${local.employees.length} teammates · ${local.wins.filter(w => w.status === 'approved').length} verified</span>
           <small>Updated ${timeAgo(local.meta.updatedAt)}</small>
         </div>
       </div>
-      <div class="callout callout--warn">${icon('alertTriangle')}<div><strong>This replaces everything in this browser.</strong><p>Teammates, wins, targets, and activity will be replaced by the incoming backup. Download a backup first if you might need the current data.</p></div></div>
+      ${isCloudCopy
+        ? `<div class="callout callout--info">${icon('info')}<div><strong>This refreshes every board from Supabase.</strong><p>Teammates, wins, targets, and activity on screen are replaced by the newest saved cloud copy. Download a backup first if you want to keep the current view.</p></div></div>`
+        : `<div class="callout callout--warn">${icon('alertTriangle')}<div><strong>This replaces the cloud workspace for every device.</strong><p>Teammates, wins, targets, and activity in Supabase will be replaced by the incoming backup, and every signed-in device will see the change. Download a backup first if you might need the current data.</p></div></div>`}
     </div>
     <div class="modal-foot">
       <button type="button" class="btn btn--ghost" data-action="import-cancel">Cancel</button>
-      <button type="button" class="btn btn--gold" data-action="import-confirm">${icon('rotateCcw')}<span>${kind === 'supabase' ? 'Use cloud data' : 'Replace local data'}</span></button>
+      <button type="button" class="btn btn--gold" data-action="import-confirm">${icon('rotateCcw')}<span>${isCloudCopy ? 'Reload cloud data' : 'Replace cloud data'}</span></button>
     </div>`;
 }
 
@@ -269,7 +325,7 @@ function applyImportedData(entry) {
   const data = entry.data;
   Store.replaceAll(data, 'restore');
   Store.mutate(st => {
-    st.activity.unshift(makeActivity('backup', entry.kind === 'supabase' ? 'Data restored from Supabase' : `Data restored from backup file${entry.sourceName ? ': ' + entry.sourceName : ''}`));
+    st.activity.unshift(makeActivity('backup', entry.kind === 'supabase' ? 'Cloud copy reloaded from Supabase' : `Backup restored to the cloud${entry.sourceName ? ': ' + entry.sourceName : ''}`));
     st.activity = st.activity.slice(0, 240);
   }, 'restore');
   App.local.pendingImport = null;
@@ -290,7 +346,7 @@ function handleImportFile(input) {
   const file = input.files && input.files[0];
   if (!file) return;
   if (file.size > 8 * 1024 * 1024) {
-    toast('That file is larger than 8 MB. Check that it is an Thrive To Strive 95 JSON backup.', { type: 'error' });
+    toast('That file is larger than 8 MB. Check that it is a Thrive To Strive 95 JSON backup.', { type: 'error' });
     input.value = '';
     return;
   }
@@ -333,9 +389,9 @@ Object.assign(TTS.actions, {
   'supabase-push': async () => {
     try {
       const res = await CloudSync.push();
-      if (res && res.ok) toast('Pushed to Supabase · ' + CloudSync.info().host, { type: 'success', icon: 'cloudCheck' });
+      if (res && res.ok) toast('Saved to Supabase · ' + CloudSync.info().host, { type: 'success', icon: 'cloudCheck' });
     } catch (err) {
-      toast(err && err.message ? err.message : 'Could not push to Supabase.', { type: 'error', icon: 'alertTriangle', duration: 7000 });
+      toast(err && err.message ? err.message : 'Could not save to Supabase.', { type: 'error', icon: 'alertTriangle', duration: 7000 });
     }
   },
 
@@ -351,6 +407,8 @@ Object.assign(TTS.actions, {
   'supabase-snapshot': async () => {
     try {
       await CloudSync.snapshot();
+      App.local.cloudSnapshots = null;
+      fetchCloudSnapshots(true);
       toast('Cloud snapshot saved to ' + CloudSync.info().snapshotTable + '.', { type: 'success', icon: 'save' });
     } catch (err) {
       toast(err && err.message ? err.message : 'Could not save a cloud snapshot.', { type: 'error', icon: 'alertTriangle', duration: 7000 });
@@ -377,16 +435,16 @@ Object.assign(TTS.actions, {
     applyImportedData(entry);
   },
 
-  'reset-demo': () => {
+  'wipe-data': () => {
     Modal.open(confirmDialogHTML({
-      icon: 'refresh', eyebrow: 'RESET WORKSPACE', title: 'Reset to demo data?',
-      sub: 'Start over with the original Building 1195 demo season.',
-      body: `This replaces every local teammate, win, target, and activity entry with the original demo dataset. <strong>This cannot be undone.</strong> Download a backup first if you need your current records.`,
-      confirmAction: 'reset-demo-confirm', confirmLabel: 'Reset to demo data', confirmIcon: 'refresh', danger: true
-    }), { size: 'md', label: 'Reset to demo data' });
+      icon: 'trash', eyebrow: 'CLEAR CLOUD WORKSPACE', title: 'Clear all data?',
+      sub: 'Remove every teammate and win from the Supabase workspace.',
+      body: `This deletes every teammate, win, target change, and activity entry from the cloud workspace and pushes the empty roster to every device. <strong>This cannot be undone.</strong> Download a backup first if you need your current records.`,
+      confirmAction: 'wipe-data-confirm', confirmLabel: 'Clear all data', confirmIcon: 'trash', danger: true
+    }), { size: 'md', label: 'Clear all data' });
   },
-  'reset-demo-confirm': () => {
-    Store.resetDemo();
+  'wipe-data-confirm': () => {
+    Store.clearAll();
     App.filters = Object.assign({}, DEFAULT_FILTERS);
     saveFilters();
     App.local.queueSelected.clear();
@@ -395,10 +453,13 @@ Object.assign(TTS.actions, {
     App.local.rosterSearch = '';
     App.local.rosterShift = 'all';
     App.local.rosterRole = 'all';
+    App.local.lbSearch = '';
+    App.local.metricSearch = '';
+    App.local.queueSearch = '';
     Modal.close();
     renderPage({ preserve: false });
     window.scrollTo(0, 0);
-    toast('Demo season restored. Building 1195 is back to its original roster and wins.', { type: 'success', icon: 'refresh' });
+    toast('Cloud workspace cleared. The roster is empty and ready for your team.', { type: 'success', icon: 'trash' });
   }
 });
 
@@ -429,30 +490,48 @@ TTS.submitHandlers.push(form => {
     s.activity = s.activity.slice(0, 220);
   });
   renderPage({ preserve: true });
-  toast('Season targets saved. Progress bars recalculated.', { type: 'success', icon: 'target' });
+  toast('Season targets saved to the cloud. Progress bars recalculated.', { type: 'success', icon: 'target' });
   return true;
 });
 
-/* Supabase auto-push toggle + import file input */
+/* Master password form submit */
+TTS.submitHandlers.push(form => {
+  if (form.id !== 'passwordForm') return false;
+  const errEl = document.getElementById('passwordError');
+  if (errEl) errEl.hidden = true;
+  const pw = String(form.password.value || '');
+  const pw2 = String(form.confirm.value || '');
+  if (pw.length < 8) { showFormError('passwordError', 'Use at least 8 characters for the master password.'); return true; }
+  if (pw !== pw2) { showFormError('passwordError', 'The two passwords do not match.'); return true; }
+  const btn = form.querySelector('button[type="submit"]');
+  if (btn) btn.disabled = true;
+  CloudSync.updatePassword(pw).then(() => {
+    if (btn) btn.disabled = false;
+    form.reset();
+    toast('Master password saved. Sign in with your email and this password on any device.', { type: 'success', icon: 'lock', duration: 6500 });
+  }).catch(err => {
+    if (btn) btn.disabled = false;
+    showFormError('passwordError', (err && err.message) || 'Could not save the master password. Try again.');
+  });
+  return true;
+});
+
+/* Import file input + cloud status changes */
 TTS.changeHandlers.push(target => {
-  if (target.matches && target.matches('[data-supabase-auto]')) {
-    const on = !!target.checked;
-    CloudSync.setAutoPush(on);
-    toast(on ? 'Supabase auto-push on. Changes upload about 1.5 seconds after you save.' : 'Supabase auto-push off. Use Push to Supabase when you are ready.', { type: 'info', icon: 'cloud' });
-    renderPage({ preserve: true });
-  }
   if (target.matches && target.matches('[data-import-file]')) {
     handleImportFile(target);
   }
 });
 
-/* Re-render Data Vault when Supabase status changes (keeps buttons and status current) */
+/* Re-render Data Vault when cloud status changes (keeps buttons and status current) */
 let cloudRerenderTimer = null;
 function scheduleVaultRerender() {
   if (document.body.dataset.page !== 'data') return;
   clearTimeout(cloudRerenderTimer);
   cloudRerenderTimer = setTimeout(() => {
     if (Modal.isOpen()) return;
+    const ae = document.activeElement;
+    if (ae && ae.closest && ae.closest('#passwordForm, #targetsForm')) return;
     renderPage({ preserve: true });
   }, 80);
 }
@@ -462,11 +541,12 @@ window.addEventListener('tts:supabase', scheduleVaultRerender);
    FIELD GUIDE PAGE
    ============================================================ */
 TTS.pages.guide = function renderGuide() {
+  const cs = CloudSync.info();
   const hero = pageHero({
     eyebrow: 'FIELD GUIDE // HOW THRIVE TO STRIVE 95 WORKS',
     tone: 'gold',
     title: 'Field Guide',
-    desc: 'How to record wins, verify them, understand the five scoring rules, and keep your tracker backed up with Supabase cloud sync or a JSON file. Everything a shift lead needs in one place.',
+    desc: 'How to record wins, verify them, understand the five scoring rules, and keep the tracker safe in Supabase with the master login and JSON backups. Everything a shift lead needs in one place.',
     actions: `<button type="button" class="btn btn--gold" data-action="open-win">${icon('bolt')}<span>Record a Win</span></button><a class="btn btn--ghost" href="data.html">${icon('cloudUpload')}<span>Open Data Vault</span></a>`
   });
 
@@ -475,17 +555,17 @@ TTS.pages.guide = function renderGuide() {
     <a href="#scoring">${icon('target')}Scoring</a>
     <a href="#designations">${icon('users')}Shifts &amp; designations</a>
     <a href="#verification">${icon('shield')}Verification</a>
-    <a href="#backup">${icon('download')}Backup &amp; restore</a>
-    <a href="#cloud">${icon('database')}Supabase sync</a>
+    <a href="#backup">${icon('download')}JSON backups</a>
+    <a href="#cloud">${icon('database')}Cloud &amp; master login</a>
     <a href="#faq">${icon('info')}FAQ</a>
   </nav>`;
 
   const loop = `<section class="guide-section" id="loop">
     ${sectionHead('START HERE', 'The 60-Second Loop', `<span class="head-hint">${icon('bolt')}Four steps from floor to glory</span>`)}
     <div class="guide-steps">
-      <article class="panel guide-step" style="--c:#ffb31f;--c-rgb:255,179,31"><span class="guide-step__num">01</span><span class="guide-step__ico">${icon('bolt')}</span><h3>Record</h3><p>Tap <strong>Record a Win</strong> in the top bar. Pick the teammate, metric, quantity, and date. Add a short note so anyone can understand what happened.</p></article>
+      <article class="panel guide-step" style="--c:#ffb31f;--c-rgb:255,179,31"><span class="guide-step__num">01</span><span class="guide-step__ico">${icon('bolt')}</span><h3>Record</h3><p>Tap <strong>Record a Win</strong> in the top bar. Pick the teammate, metric, quantity, and date. Add a short note so anyone can understand what happened. Start on the <a href="roster.html">Team Roster</a> to add your crew.</p></article>
       <article class="panel guide-step" style="--c:#ff7a2f;--c-rgb:255,122,47"><span class="guide-step__num">02</span><span class="guide-step__ico">${icon('inbox')}</span><h3>Verify</h3><p>New wins wait in the <a href="review.html">Review Queue</a>. A reviewer checks the result against the source and chooses <strong>Verify</strong> or <strong>Return</strong>. Decide fast; every action has an Undo.</p></article>
-      <article class="panel guide-step" style="--c:#22e4ff;--c-rgb:34,228,255"><span class="guide-step__num">03</span><span class="guide-step__ico">${icon('trophy')}</span><h3>Rank</h3><p>Verified wins add Strive Points. Boards update by period, metric, shift, and designation. Use the Filter Deck on any board to focus the view.</p></article>
+      <article class="panel guide-step" style="--c:#22e4ff;--c-rgb:34,228,255"><span class="guide-step__num">03</span><span class="guide-step__ico">${icon('trophy')}</span><h3>Rank</h3><p>Verified wins add Strive Points. The cloud saves every change, so boards update on every signed-in device by period, metric, shift, and designation.</p></article>
       <article class="panel guide-step" style="--c:#dbe7f5;--c-rgb:219,231,245"><span class="guide-step__num">04</span><span class="guide-step__ico">${icon('award')}</span><h3>Recognize</h3><p>Use the <a href="awards.html">Hall of Fame</a> to crown the period champion, metric leaders, role MVPs, and the top shift. Share it on the floor or in a huddle.</p></article>
     </div>
   </section>`;
@@ -509,7 +589,7 @@ TTS.pages.guide = function renderGuide() {
       </div>
       <div class="guide-example">
         <div><span class="section-kicker">WORKED EXAMPLES</span><p>Maya works <strong>3 overtime days</strong>: 3 × 10 = <strong>30 Strive Points</strong>. Priya flows to work <strong>2 times</strong>: 2 × 10 = <strong>20 Strive Points</strong>. Andre submits <strong>6 work orders</strong>: 6 × 5 = <strong>30 Strive Points</strong>.</p><p>Luis completes <strong>4 maintenance orders</strong>: 4 × 10 = <strong>40 Strive Points</strong>. Sam logs <strong>100 RedZone comments</strong>: 100 ÷ 100 × 100 = <strong>100 Strive Points</strong> (1 point per comment).</p></div>
-        <div><span class="section-kicker">GOOD TO KNOW</span><ul><li><strong>Only verified wins count.</strong> Pending and returned entries sit outside rankings and targets.</li><li><strong>Ranking by metric:</strong> choosing a metric in the Filter Deck limits the board to that metric’s points.</li><li><strong>Raw units stay visible.</strong> Tables show days, flows, orders, and comments alongside points so the story stays clear.</li><li><strong>Shift vs shift:</strong> the Shift Arena compares all four crews on every metric with bar charts, a head-to-head matrix, and the Big Board.</li></ul></div>
+        <div><span class="section-kicker">GOOD TO KNOW</span><ul><li><strong>Only verified wins count.</strong> Pending and returned entries sit outside rankings and targets.</li><li><strong>Ranking by metric:</strong> choosing a metric in the Filter Deck limits the board to that metric’s points.</li><li><strong>Raw units stay visible.</strong> Tables show days, flows, orders, and comments alongside points so the story stays clear.</li><li><strong>Shift vs shift:</strong> the Shift Arena compares all four crews on every metric with bar charts, the neon Shift Radar, a head-to-head matrix, and the Big Board.</li></ul></div>
       </div>
     </div>
   </section>`;
@@ -557,56 +637,61 @@ TTS.pages.guide = function renderGuide() {
   </section>`;
 
   const backup = `<section class="guide-section" id="backup">
-    ${sectionHead('KEEP IT SAFE', 'Backups in Three Steps', `<span class="head-hint">${icon('download')}JSON file · works in every browser</span>`)}
+    ${sectionHead('EXTRA SAFETY NET', 'JSON Backups in Three Steps', `<span class="head-hint">${icon('download')}JSON file · works in every browser</span>`)}
     <div class="panel guide-backup">
       <div class="guide-backup__steps">
-        <div class="guide-backup-step"><span>1</span><div><h3>Download a backup</h3><p>Open <a href="data.html">Data Vault</a> and click <strong>Download backup</strong>. The file <code>TTS95-Backup-YYYY-MM-DD.json</code> holds every teammate, win, target, and activity entry.</p></div></div>
+        <div class="guide-backup-step"><span>1</span><div><h3>Download a backup</h3><p>Open <a href="data.html">Data Vault</a> and click <strong>Download backup</strong>. The file <code>TTS95-Backup-YYYY-MM-DD.json</code> holds every teammate, win, target, and activity entry from the cloud workspace.</p></div></div>
         <div class="guide-backup-step"><span>2</span><div><h3>Keep the file safe</h3><p>Store the JSON file on a USB drive, a shared folder, or your own cloud storage. Do this after big changes or at the end of each week. Excel users can also export the wins as a CSV file.</p></div></div>
-        <div class="guide-backup-step"><span>3</span><div><h3>Restore or move devices</h3><p>Open Data Vault → <strong>Import a backup</strong> and choose the file. You will see the incoming totals before anything replaces your local data.</p></div></div>
+        <div class="guide-backup-step"><span>3</span><div><h3>Restore a backup</h3><p>Open Data Vault → <strong>Import a backup</strong> and choose the file. You see the incoming totals before anything replaces the cloud workspace. The change then shows on every signed-in device.</p></div></div>
       </div>
       <div class="guide-backup__side">
         <div class="guide-backup-card">
           <span class="section-kicker">WHAT IS IN A BACKUP</span>
           <div><code>TTS95-Backup-YYYY-MM-DD.json</code><small>Full tracker snapshot</small></div>
           <div><code>TTS95-Wins-YYYY-MM-DD.csv</code><small>Wins table for Excel</small></div>
-          <div><code>${esc(CloudSync.info().table)}</code><small>Cloud copy when Supabase is on</small></div>
+          <div><code>${esc(cs.table)}</code><small>Live cloud copy in Supabase</small></div>
         </div>
-        <div class="callout callout--info">${icon('info')}<div><strong>Local saves need no backup to keep working.</strong><p>Every change saves in this browser right away. A JSON backup protects you if browser data is cleared or you switch computers.</p></div></div>
-        <div class="callout callout--gold">${icon('database')}<div><strong>Want automatic sync across devices?</strong><p>Add Supabase cloud sync in the next section. It stores the same version 3 JSON in a hosted Postgres table you own.</p></div></div>
+        <div class="callout callout--info">${icon('database')}<div><strong>The cloud is the source of truth.</strong><p>Every change saves to Supabase right away. A JSON backup is your extra copy for exports, a paper trail, or disaster recovery.</p></div></div>
+        <div class="callout callout--gold">${icon('lock')}<div><strong>Master account only.</strong><p>Only <strong>${esc(cs.masterEmail)}</strong> can open the cloud workspace. Set or change the password in <a href="data.html#master">Data Vault → Master Account</a>.</p></div></div>
       </div>
     </div>
   </section>`;
 
   const cloud = `<section class="guide-section" id="cloud">
-    ${sectionHead('SUPABASE CLOUD SYNC', 'One Scoreboard, Every Device', `<span class="head-hint">${icon('database')}Optional · needs a Supabase project</span>`)}
+    ${sectionHead('SUPABASE CLOUD + MASTER LOGIN', 'One Scoreboard, Every Device', `<span class="head-hint">${icon('database')}Private · master account only</span>`)}
     <div class="panel guide-verify">
       <div class="guide-verify__statuses">
-        <div class="guide-status guide-status--approved"><span>${icon('cloudUpload')}</span><div><strong>Push</strong><p>Sends the whole tracker state to the <code>${esc(CloudSync.info().table)}</code> workspace row. With auto-push on, this happens about 1.5 seconds after each change.</p></div></div>
-        <div class="guide-status guide-status--pending"><span>${icon('rotateCcw')}</span><div><strong>Pull</strong><p>Reads the newest cloud copy on another device. You see incoming totals before anything replaces local data.</p></div></div>
-        <div class="guide-status guide-status--approved"><span>${icon('save')}</span><div><strong>Cloud snapshots</strong><p>Each snapshot adds a dated row to <code>${esc(CloudSync.info().snapshotTable)}</code>. Snapshots are append-only, so earlier copies stay safe.</p></div></div>
+        <div class="guide-status guide-status--approved"><span>${icon('cloudUpload')}</span><div><strong>Auto-save</strong><p>Every change pushes the whole tracker state to the <code>${esc(cs.table)}</code> workspace row about one second later. The top-bar pill shows <strong>Cloud synced</strong> when the save lands.</p></div></div>
+        <div class="guide-status guide-status--pending"><span>${icon('lock')}</span><div><strong>Master login</strong><p>Sign in with <strong>${esc(cs.masterEmail)}</strong> and your password, or ask for a one-time email link. Other accounts are turned off. The session stays on the device so you do not sign in on every visit.</p></div></div>
+        <div class="guide-status guide-status--approved"><span>${icon('save')}</span><div><strong>Reload &amp; snapshots</strong><p><strong>Reload from cloud</strong> pulls the newest saved copy and asks first. <strong>Cloud snapshot</strong> adds a dated row to <code>${esc(cs.snapshotTable)}</code>. Snapshots are append-only, so earlier copies stay safe.</p></div></div>
       </div>
       <div class="guide-verify__rules">
-        <span class="section-kicker">SETUP IN THREE STEPS</span>
+        <span class="section-kicker">HOW ACCESS WORKS</span>
         <ul>
-          <li><strong>Create the project.</strong> Sign in at supabase.com and create a project on the free plan.</li>
-          <li><strong>Run the schema.</strong> Open SQL Editor, paste the contents of <code>supabase/schema.sql</code> from this repo, and run it. It creates both tables and their Row Level Security rules.</li>
-          <li><strong>Add the keys.</strong> In Project Settings → API, copy the Project URL and the <code>anon</code> public key into <code>assets/js/config.js</code>. Reload, then open <a href="data.html#supabase">Data Vault → Supabase</a> and click <strong>Push to Supabase</strong>.</li>
+          <li><strong>Nothing is saved in the browser.</strong> Teammates, wins, and targets live in Supabase Postgres. The device keeps only your sign-in session, so the tracker is never left on a shared computer.</li>
+          <li><strong>Row Level Security locks the tables.</strong> Only a signed-in user can read or write. The public publishable key in <code>assets/js/config.js</code> cannot read the tracker on its own.</li>
+          <li><strong>First sign-in:</strong> on the lock screen choose <strong>Email me a sign-in link</strong>, open the email on the same device, then set your master password in <a href="data.html#master">Data Vault → Master Account</a>.</li>
+          <li><strong>New device:</strong> open the site, enter the master email and password, and the boards load from the cloud. No export or import is needed.</li>
+          <li><strong>Never put a service_role or secret key in this app.</strong> Only the public publishable key belongs in <code>assets/js/config.js</code>.</li>
         </ul>
-        <p class="guide-note">${icon('shield')} The anon key is public by design. These policies let anyone with the app link read and edit the tracker, which fits a shared floor scoreboard. For private data, add Supabase Auth and restrict the policies to signed-in users. Never put a service_role key in the app.</p>
+        <p class="guide-note">${icon('shield')}<span><strong>Clear all data</strong> in Data Vault wipes every teammate and win in the cloud workspace and pushes the empty roster to all devices. Download a backup first if you may need the records.</span></p>
       </div>
     </div>
   </section>`;
 
   const faqItems = [
-    ['Where is my data stored right now?', 'Every change saves in this browser’s local storage first. That is instant and works offline. If Supabase sync is configured, changes are also pushed to your Supabase project. Downloaded JSON backups keep an extra copy that you control.'],
+    ['Where is my data stored?', 'In Supabase, the cloud backend for this app. Every teammate, win, target, and activity entry lives in the tts95_state table (row building-1195). Nothing is saved in this browser except your sign-in session.'],
     ['What are the five scoring rules?', 'One overtime day = 10 points. One flow-to-work = 10 points. Each work order submitted = 5 points. Each completed maintenance order = 10 points. RedZone comments = 1 point each, so 100 comments = 100 points. Only verified entries count.'],
-    ['How do I turn on Supabase sync?', 'Create a Supabase project, run supabase/schema.sql in its SQL Editor, and paste the Project URL and anon key into assets/js/config.js. Then open Data Vault → Supabase and click Push to Supabase. The app keeps saving locally while Supabase is off.'],
-    ['How do I back up my data?', 'Open Data Vault and click Download backup. Keep the JSON file on a USB drive, a shared folder, or your own cloud storage. Import it on any device to restore. With Supabase on, every change is also pushed to the cloud automatically while the app is open.'],
-    ['How do I move the tracker to another computer?', 'Use Supabase: open Data Vault on the new computer and click Pull latest. Without Supabase, download a backup on the old computer and import the JSON file on the new one.'],
+    ['How do I sign in for the first time?', 'On the lock screen, tap Email me a sign-in link. Supabase sends a one-time link to ktfry21@gmail.com. Open it on the same device and the workspace loads. Then go to Data Vault → Master Account to set a password for quick sign-in on any device.'],
+    ['I did not get the sign-in email. What now?', 'Check the spam or promotions folder. Supabase limits sign-in emails to about two per hour, so wait a few minutes before asking again. Once a master password is set, sign in with the email and password instead. Expired links show a clear message on the lock screen; request a fresh one.'],
+    ['How do I open the tracker on another computer or phone?', 'Open the site on that device, sign in with the master email and password (or an email link), and every board loads from Supabase. There is no separate sync step.'],
+    ['What happens when the internet is down?', 'The installed app shell can open from the offline cache, but sign-in and tracker data need Supabase. When the connection returns, sign in again and the boards reload from the cloud. If a save fails, the top-bar pill turns red and the next change or the Save to cloud now button retries it.'],
+    ['How do I back up my data?', 'Open Data Vault and click Download backup. Keep the JSON file on a USB drive, a shared folder, or your own cloud storage. CSV export is there for Excel. Import a backup to restore it into the cloud workspace; every signed-in device then sees the restored data.'],
     ['Can I change teammates, shifts, or designations?', 'Yes. Open Team Roster to add a teammate, or open any profile and choose Edit. Wins and history stay attached when you edit a teammate.'],
-    ['Can I fix an entry after it was verified?', 'Review decisions can be undone from the toast right after clicking Verify or Return. If an entry needs a correction after that, log a corrected entry and return the pending one, or ask the tracker owner to edit the data file. Check quantities against the source before verifying.'],
+    ['Can I fix an entry after it was verified?', 'Review decisions can be undone from the toast right after clicking Verify or Return. If an entry needs a correction after that, log a corrected entry and return the pending one. Ask the master account holder to restore an older JSON backup if a larger rollback is needed. Check quantities against the source before verifying.'],
     ['How do I change scoring rates or targets?', 'Targets are editable in Data Vault under Season Targets. Scoring rates are fixed in assets/js/store.js inside CATEGORIES. Change the rate there to match your site’s policy; recalculated points apply to every record.'],
-    ['Why does the Shift Arena ignore my shift filter?', 'The arena compares all four shifts. If it applied your shift filter, only one crew would appear. The Big Board still follows the Metric filter, and the metric-by-metric bars always show all five metrics.']
+    ['Why does the Shift Arena ignore my shift filter?', 'The arena compares all four shifts. If it applied your shift filter, only one crew would appear. The Big Board still follows the Metric filter, and the metric-by-metric bars and Shift Radar always show all five metrics.'],
+    ['What does Clear all data do?', 'It removes every teammate, win, target change, and activity entry from the cloud workspace and pushes the empty roster to every device. It cannot be undone. Download a JSON backup first if you may need the records.']
   ];
 
   const faq = `<section class="guide-section" id="faq">
@@ -636,4 +721,3 @@ TTS.pages.guide = function renderGuide() {
     <footer class="page-foot"><span>${brandMark(22)} Thrive To Strive 95 · Field Guide</span><span>Building 1195 · Four shifts · Five metrics · One neon standard.</span></footer>
   </div>`;
 };
-

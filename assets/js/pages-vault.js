@@ -380,7 +380,9 @@ TTS.pages.roster = function renderRoster() {
     eyebrow: 'THE CREW // BUILDING 1195',
     tone: 'lime',
     title: 'Team Roster',
-    desc: `Every teammate on Building 1195, organized by shift and designation. <strong>${allEmployees.length} people</strong> across <strong>4 shifts</strong> and <strong>4 designations</strong> are chasing one standard.`,
+    desc: allEmployees.length
+      ? `Every teammate on Building 1195, organized by shift and designation. <strong>${allEmployees.length} people</strong> across <strong>4 shifts</strong> and <strong>4 designations</strong> are chasing one standard.`
+      : 'Building 1195 starts with an empty roster. Add your teammates to Shift 1–4 and pick a designation: Technician, Tech Specialist, Team Lead, or Designate.',
     actions: `<a class="btn btn--ghost" href="leaderboard.html">${icon('trophy')}<span>View leaderboard</span></a><button type="button" class="btn btn--gold" data-action="open-add-employee">${icon('userPlus')}<span>Add Teammate</span></button>`
   });
 
@@ -429,7 +431,9 @@ TTS.pages.roster = function renderRoster() {
 
   const grid = filtered.length
     ? `<section class="crew-grid" aria-label="Teammates">${cards}</section>`
-    : `<section class="panel">${emptyState('search', 'No teammates match those filters', 'Try a different name, shift, or designation.', `<button type="button" class="btn btn--ghost btn--sm" data-action="roster-clear-filters">${icon('rotateCcw')}<span>Clear roster filters</span></button>`)}</section>`;
+    : allEmployees.length
+      ? `<section class="panel">${emptyState('search', 'No teammates match those filters', 'Try a different name, shift, or designation.', `<button type="button" class="btn btn--ghost btn--sm" data-action="roster-clear-filters">${icon('rotateCcw')}<span>Clear roster filters</span></button>`)}</section>`
+      : `<section class="panel">${emptyState('users', 'No names on the roster yet', 'The roster is fresh and empty. Add your first teammate to start building the 2026 season.', `<button type="button" class="btn btn--gold btn--sm" data-action="open-add-employee">${icon('userPlus')}<span>Add first teammate</span></button>`)}</section>`;
 
   const legend = `<div class="role-legend">
     ${ROLE_ORDER.map(r => { const rm = ROLES[r]; return `<div class="role-legend__item" style="--c:${rm.color};--c-rgb:${rm.rgb}"><span class="role-legend__ico">${icon(rm.icon)}</span><div><strong>${esc(r)}</strong><span>${esc(rm.desc)}</span></div></div>`; }).join('')}

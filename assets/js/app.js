@@ -49,10 +49,12 @@ const NAV_GROUPS = [
   }
 ];
 
+/* View-only filter choices for this browser tab. Tracker data is never stored in the browser. */
+const FILTERS_KEY = 'tts95.filters';
 function loadFilters() {
   const out = Object.assign({}, DEFAULT_FILTERS);
   try {
-    const raw = JSON.parse(localStorage.getItem(FILTERS_KEY) || '{}');
+    const raw = JSON.parse(sessionStorage.getItem(FILTERS_KEY) || '{}');
     if (raw && PERIODS[raw.period]) out.period = raw.period;
     if (raw && (raw.category === 'all' || CATEGORIES[raw.category])) out.category = raw.category;
     if (raw && (raw.shift === 'all' || ['1', '2', '3', '4'].includes(String(raw.shift)))) out.shift = String(raw.shift);
@@ -62,7 +64,7 @@ function loadFilters() {
 }
 
 function saveFilters() {
-  try { localStorage.setItem(FILTERS_KEY, JSON.stringify(App.filters)); } catch (e) { /* ignore */ }
+  try { sessionStorage.setItem(FILTERS_KEY, JSON.stringify(App.filters)); } catch (e) { /* ignore */ }
 }
 
 const TTS = {
@@ -75,12 +77,15 @@ const TTS = {
 
 const App = {
   filters: loadFilters(),
+  authed: false,
+  recoveryPending: false,
   local: {
     lbSearch: '',
     metricId: 'ftw', metricStatus: 'all', metricSearch: '', metricPage: 1,
     queueTab: 'pending', queueSearch: '', queuePage: 1, queueSelected: new Set(),
     rosterSearch: '', rosterShift: 'all', rosterRole: 'all',
-    awardsPeriod: 'ytd', pendingImport: null, editReturnProfile: null, currentProfileId: null
+    awardsPeriod: 'ytd', pendingImport: null, editReturnProfile: null, currentProfileId: null,
+    cloudSnapshots: null, cloudSnapshotsError: false
   },
   chart: null,
   toastActions: new Map(),
@@ -260,14 +265,20 @@ function sidebarHTML(page) {
 
 function syncChipHTML() {
   const cs = (typeof CloudSync !== 'undefined') ? CloudSync.info() : null;
-  if (cs && cs.configured) {
-    let cls = 'local', ico = 'cloud', label = 'Cloud ready', title = 'Supabase cloud sync is ready. Open Data Vault to push or pull.';
-    if (cs.status === 'saving' || cs.status === 'loading') { cls = 'saving'; ico = 'cloudUpload'; label = cs.status === 'saving' ? 'Saving to cloud…' : 'Loading from cloud…'; title = 'Talking to Supabase…'; }
-    else if (cs.status === 'synced') { cls = 'connected'; ico = 'cloudCheck'; label = 'Cloud synced'; title = cs.lastPushedAt ? 'Last cloud push ' + fmtDateTime(cs.lastPushedAt) : 'Supabase cloud connected'; }
-    else if (cs.status === 'error') { cls = 'error'; ico = 'alertTriangle'; label = 'Cloud sync error'; title = cs.message || 'Supabase sync failed.'; }
-    return `<span class="sync-dot sync-dot--${cls}"></span>${icon(ico)}<span class="sync-pill__txt">${label}</span>`;
-  }
-  return `<span class="sync-dot sync-dot--local"></span>${icon('hardDrive')}<span class="sync-pill__txt">Local save</span>`;
+  if (!cs || !cs.configured) return `<span class="sync-dot sync-dot--error"></span>${icon('alertTriangle')}<span class="sync-pill__txt">Cloud not configured</span>`;
+  let cls = 'local', ico = 'cloud', label = 'Cloud ready';
+  if (cs.status === 'saving') { cls = 'saving'; ico = 'cloudUpload'; label = 'Saving to cloud…'; }
+  else if (cs.status === 'loading') { cls = 'saving'; ico = 'cloudUpload'; label = 'Loading from cloud…'; }
+  else if (cs.status === 'synced') { cls = 'connected'; ico = 'cloudCheck'; label = 'Cloud synced'; }
+  else if (cs.status === 'error') { cls = 'error'; ico = 'alertTriangle'; label = 'Cloud save failed'; }
+  else if (cs.status === 'signed-out') { cls = 'error'; ico = 'lock'; label = 'Sign in needed'; }
+  return `<span class="sync-dot sync-dot--${cls}"></span>${icon(ico)}<span class="sync-pill__txt">${label}</span>`;
+}
+
+function accountChipHTML() {
+  const cs = (typeof CloudSync !== 'undefined') ? CloudSync.info() : null;
+  if (!cs || !cs.signedIn || !cs.email) return '';
+  return `<span class="account-chip" title="Signed in as the master account"><span class="account-chip__dot"></span>${icon('shield')}<span class="account-chip__txt">${esc(cs.email)}</span></span>`;
 }
 
 function topbarHTML(page) {
@@ -277,9 +288,11 @@ function topbarHTML(page) {
     <div class="topbar__crumb"><span class="topbar__bldg">BUILDING 1195</span><span class="topbar__slash">/</span><span class="topbar__page">${meta.title}</span></div>
     <div class="topbar__spacer"></div>
     <div class="topbar__actions">
-      <a class="sync-pill" id="syncPill" href="data.html" title="Backup status">${syncChipHTML()}</a>
+      <span class="topbar__account">${accountChipHTML()}</span>
+      <a class="sync-pill" id="syncPill" href="data.html#cloud" title="Cloud status">${syncChipHTML()}</a>
       <a class="icon-btn topbar__guide" href="guide.html" title="Field Guide" aria-label="Field Guide">${icon('bookOpen')}</a>
       <button type="button" class="btn btn--gold btn--sm" data-action="open-win">${icon('plus')}<span>Record a Win</span></button>
+      <button type="button" class="icon-btn topbar__signout" data-action="sign-out" title="Sign out of the master account" aria-label="Sign out">${icon('power')}</button>
     </div>`;
 }
 
@@ -295,10 +308,14 @@ function updateSyncPill() {
   if (!pill) return;
   const cs = (typeof CloudSync !== 'undefined') ? CloudSync.info() : null;
   pill.innerHTML = syncChipHTML();
-  pill.dataset.status = cs && cs.configured ? cs.status : 'local';
+  pill.dataset.status = cs && cs.configured ? cs.status : 'error';
   pill.title = cs && cs.configured
-    ? (cs.message || (cs.status === 'synced' && cs.lastPushedAt ? 'Last cloud push ' + fmtDateTime(cs.lastPushedAt) : 'Supabase cloud sync'))
-    : 'Saved in this browser. Open Data Vault to sync with Supabase.';
+    ? ((cs.status === 'error' || cs.status === 'signed-out') && cs.message
+        ? cs.message
+        : 'Supabase cloud' + (cs.host ? ' · ' + cs.host : '') + (cs.lastPushedAt ? ' · Last save ' + fmtDateTime(cs.lastPushedAt) : ''))
+    : 'Supabase is not configured.';
+  const chip = document.querySelector('.topbar__account');
+  if (chip) chip.innerHTML = accountChipHTML();
 }
 function updatePendingBadges() {
   const n = pendingCount();
@@ -373,10 +390,12 @@ function sparkline(values, color, w, h) {
   });
   const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
   const area = `${d} L${pts[pts.length - 1][0].toFixed(1)} ${height - 1} L${pts[0][0].toFixed(1)} ${height - 1} Z`;
+  const ex = pts[pts.length - 1][0].toFixed(1), ey = pts[pts.length - 1][1].toFixed(1);
   return `<svg class="spark" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true">
-    <path d="${area}" fill="${color}" opacity=".10"/>
-    <path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-    <circle cx="${pts[pts.length - 1][0].toFixed(1)}" cy="${pts[pts.length - 1][1].toFixed(1)}" r="2.4" fill="${color}"/>
+    <path d="${area}" fill="${color}" opacity=".14"/>
+    <path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="filter:drop-shadow(0 0 3px ${color})"/>
+    <circle cx="${ex}" cy="${ey}" r="5.5" fill="${color}" opacity=".22"/>
+    <circle cx="${ex}" cy="${ey}" r="2.4" fill="#fff" stroke="${color}" stroke-width="1.4"/>
   </svg>`;
 }
 
@@ -409,13 +428,25 @@ function buildChart(series, catId, period, opts) {
   const barW = Math.min(42, stepX * 0.5);
   const baseY = T + plotH;
   const peakIndex = values.reduce((best, v, i) => (v > values[best] ? i : best), 0);
+  const uid = catId || 'all';
+  const gradId = 'barGrad_' + uid;
+  const areaId = 'areaGrad_' + uid;
+  const glowId = 'barGlow_' + uid;
+  const lineId = 'lineGrad_' + uid;
+  const blurId = 'lineBlur_' + uid;
 
   const grid = [0, 1, 2, 3, 4].map(k => {
     const y = T + plotH - (k / 4) * plotH;
     const val = (max * k) / 4;
-    return `<line x1="${L}" y1="${y.toFixed(1)}" x2="${W - R}" y2="${y.toFixed(1)}" class="chart-grid"/>
+    return `<line x1="${L}" y1="${y.toFixed(1)}" x2="${W - R}" y2="${y.toFixed(1)}" class="chart-grid${k === 0 ? ' chart-grid--base' : ''}"/>
       <text x="${L - 10}" y="${(y + 4).toFixed(1)}" text-anchor="end" class="chart-axis">${k === 0 ? '0' : fmtCompact(val)}</text>`;
   }).join('');
+  const vgrid = series.map((s, i) => {
+    const x = L + stepX * (i + 0.5);
+    return `<line x1="${x.toFixed(1)}" y1="${baseY - 6}" x2="${x.toFixed(1)}" y2="${baseY + 5}" class="chart-tick"/>`;
+  }).join('');
+  const peakX = L + stepX * (peakIndex + 0.5);
+  const peakLine = values[peakIndex] > 0 ? `<line x1="${peakX.toFixed(1)}" y1="${T}" x2="${peakX.toFixed(1)}" y2="${baseY}" class="chart-laser"/>` : '';
 
   const bars = series.map((s, i) => {
     const cx = L + stepX * (i + 0.5);
@@ -424,8 +455,10 @@ function buildChart(series, catId, period, opts) {
     const x = cx - barW / 2;
     const y = baseY - h;
     const inScope = active.includes(i);
-    return `<g class="chart-bar${inScope ? '' : ' is-out'}${i === peakIndex && v > 0 ? ' is-peak' : ''}">
-      ${h > 0 ? `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, h).toFixed(1)}" rx="4" fill="url(#barGrad)"/>` : `<rect x="${x.toFixed(1)}" y="${(baseY - 2).toFixed(1)}" width="${barW.toFixed(1)}" height="2" rx="1" fill="rgba(255,255,255,.12)"/>`}
+    const isPeak = i === peakIndex && v > 0;
+    return `<g class="chart-bar${inScope ? '' : ' is-out'}${isPeak ? ' is-peak' : ''}">
+      ${h > 0 ? `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, h).toFixed(1)}" rx="5" fill="url(#${gradId})"${isPeak ? ` filter="url(#${glowId})"` : ''}/>
+        <rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="2.4" rx="1.2" fill="#fff" opacity="${isPeak ? '.78' : '.42'}"/>` : `<rect x="${x.toFixed(1)}" y="${(baseY - 2).toFixed(1)}" width="${barW.toFixed(1)}" height="2" rx="1" fill="rgba(255,255,255,.12)"/>`}
     </g>`;
   }).join('');
 
@@ -436,7 +469,13 @@ function buildChart(series, catId, period, opts) {
   });
   const linePath = points.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
   const areaPath = `${linePath} L${points[points.length - 1][0].toFixed(1)} ${baseY} L${points[0][0].toFixed(1)} ${baseY} Z`;
-  const dots = points.map((p, i) => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${active.includes(i) ? 3.4 : 2.2}" fill="#07121f" stroke="${lineColor}" stroke-width="2" class="chart-dot${active.includes(i) ? '' : ' is-out'}"/>`).join('');
+  const dots = points.map((p, i) => {
+    const on = active.includes(i);
+    return `<g class="chart-dot-g${on ? '' : ' is-out'}">
+      ${on ? `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="8.5" fill="${lineColor}" opacity=".16"/>` : ''}
+      <circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${on ? 3.8 : 2.2}" fill="#07121f" stroke="${lineColor}" stroke-width="2.2" class="chart-dot${on ? '' : ' is-out'}"/>
+    </g>`;
+  }).join('');
   const labels = series.map((s, i) => {
     const cx = L + stepX * (i + 0.5);
     return `<text x="${cx.toFixed(1)}" y="${H - 13}" text-anchor="middle" class="chart-xlabel${active.includes(i) ? '' : ' is-out'}">${s.label}</text>`;
@@ -448,28 +487,32 @@ function buildChart(series, catId, period, opts) {
 
   App.chart = { series, catId, unit };
 
-  const gradId = 'barGrad_' + (catId || 'all');
-  const areaId = 'areaGrad_' + (catId || 'all');
-  const glowId = 'barGlow_' + (catId || 'all');
-  return `<div class="chart-wrap">
+  return `<div class="chart-wrap chart-wrap--hud">
+    <span class="chart-corner chart-corner--tl" aria-hidden="true"></span><span class="chart-corner chart-corner--tr" aria-hidden="true"></span><span class="chart-corner chart-corner--bl" aria-hidden="true"></span><span class="chart-corner chart-corner--br" aria-hidden="true"></span>
     <svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.aria || 'Monthly trend chart')}" preserveAspectRatio="xMidYMid meet">
       <defs>
         <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stop-color="${color}" stop-opacity="1"/>
           <stop offset=".55" stop-color="${color}" stop-opacity=".62"/>
-          <stop offset="1" stop-color="${color}" stop-opacity=".12"/>
+          <stop offset="1" stop-color="${color}" stop-opacity=".08"/>
         </linearGradient>
         <linearGradient id="${areaId}" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="${lineColor}" stop-opacity=".22"/>
+          <stop offset="0" stop-color="${lineColor}" stop-opacity=".3"/>
+          <stop offset=".65" stop-color="${color}" stop-opacity=".07"/>
           <stop offset="1" stop-color="${lineColor}" stop-opacity="0"/>
         </linearGradient>
-        <filter id="${glowId}" x="-20%" y="-30%" width="140%" height="160%"><feDropShadow dx="0" dy="0" stdDeviation="3" flood-color="${lineColor}" flood-opacity=".6"/></filter>
+        <linearGradient id="${lineId}" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="${color}"/><stop offset=".55" stop-color="${lineColor}"/><stop offset="1" stop-color="#ffffff"/>
+        </linearGradient>
+        <filter id="${glowId}" x="-40%" y="-40%" width="180%" height="180%"><feDropShadow dx="0" dy="0" stdDeviation="4" flood-color="${lineColor}" flood-opacity=".75"/></filter>
+        <filter id="${blurId}" x="-20%" y="-40%" width="140%" height="180%"><feGaussianBlur stdDeviation="3.4"/></filter>
       </defs>
-      ${grid}
-      <g style="--bar:url(#${gradId})">${bars.replace(/url\(#barGrad\)/g, `url(#${gradId})`)}</g>
+      ${grid}${vgrid}${peakLine}
+      <g>${bars}</g>
       <path d="${areaPath}" fill="url(#${areaId})"/>
-      <path d="${linePath}" fill="none" stroke="${lineColor}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" opacity=".95" filter="url(#${glowId})"/>
-      ${dots}
+      <path d="${linePath}" fill="none" stroke="${lineColor}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" opacity=".32" filter="url(#${blurId})"/>
+      <path d="${linePath}" fill="none" stroke="url(#${lineId})" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/>
+      <g filter="url(#${glowId})">${dots}</g>
       ${labels}
       ${hits}
     </svg>
@@ -523,6 +566,63 @@ function buildShiftColumns(items, opts) {
     </g>`;
   }).join('');
   return `<div class="shift-chart-wrap"><svg class="shift-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.aria || 'Shift comparison bar chart')}" preserveAspectRatio="xMidYMid meet">${grid}${bars}</svg></div>`;
+}
+
+/**
+ * Neon radar chart for shift vs shift across all five metrics.
+ * items: [{ short, label, color, points, values: { ot, ftw, mos, moc, rzc } }]
+ * Each spoke scales to the leading shift on that metric, so every crew's strongest categories stand out.
+ */
+function buildRadar(items, opts) {
+  const o = opts || {};
+  const rows = (items || []).slice();
+  if (!rows.length) return '';
+  const axes = CATEGORY_ORDER.map(id => CATEGORIES[id]);
+  const n = axes.length;
+  const W = 540, H = 440, cx = 270, cy = 214, R = 140;
+  const maxes = axes.map(a => Math.max(1, ...rows.map(r => Number(r.values[a.id]) || 0)));
+  const angle = i => (-Math.PI / 2) + (i * 2 * Math.PI) / n;
+  const pt = (i, f) => [cx + Math.cos(angle(i)) * R * f, cy + Math.sin(angle(i)) * R * f];
+  const rings = [0.25, 0.5, 0.75, 1].map(f => {
+    const pts = axes.map((_, i) => pt(i, f).map(v => v.toFixed(1)).join(',')).join(' ');
+    return `<polygon points="${pts}" class="radar-ring${f === 1 ? ' radar-ring--outer' : ''}"/>`;
+  }).join('');
+  const spokes = axes.map((a, i) => {
+    const p = pt(i, 1);
+    return `<line x1="${cx}" y1="${cy}" x2="${p[0].toFixed(1)}" y2="${p[1].toFixed(1)}" class="radar-spoke"/>`;
+  }).join('');
+  const labels = axes.map((a, i) => {
+    const p = pt(i, 1.2);
+    const anchor = Math.abs(p[0] - cx) < 8 ? 'middle' : p[0] > cx ? 'start' : 'end';
+    const best = Math.max(...rows.map(r => Number(r.values[a.id]) || 0));
+    return `<g class="radar-axis" transform="translate(${p[0].toFixed(1)},${p[1].toFixed(1)})">
+      <text text-anchor="${anchor}" y="${anchor === 'middle' && p[1] < cy ? -6 : -2}" class="radar-axis__name" fill="${a.color}">${esc(a.short.toUpperCase())}</text>
+      <text text-anchor="${anchor}" y="${anchor === 'middle' && p[1] < cy ? 8 : 12}" class="radar-axis__val">${best > 0 ? fmtValue(a.id, best) + ' ' + esc(a.unitShort || a.unit) : 'No data yet'}</text>
+    </g>`;
+  }).join('');
+  const shapes = rows.map((r, idx) => {
+    const vals = axes.map(a => Math.max(0, Math.min(1, (Number(r.values[a.id]) || 0) / maxes[axes.indexOf(a)])));
+    const pts = vals.map((f, i) => pt(i, f).map(v => v.toFixed(1)).join(',')).join(' ');
+    const total = axes.reduce((acc, a) => acc + (Number(r.values[a.id]) || 0), 0);
+    const gid = 'radarFill' + idx, fid = 'radarGlow' + idx;
+    return `<g class="radar-shape">
+      <defs>
+        <radialGradient id="${gid}" cx="50%" cy="50%" r="50%"><stop offset="0" stop-color="${r.color}" stop-opacity=".4"/><stop offset="1" stop-color="${r.color}" stop-opacity=".08"/></radialGradient>
+        <filter id="${fid}" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="0" stdDeviation="3.6" flood-color="${r.color}" flood-opacity=".8"/></filter>
+      </defs>
+      <polygon points="${pts}" fill="url(#${gid})" stroke="${r.color}" stroke-width="2.3" stroke-linejoin="round" filter="url(#${fid})"${total > 0 ? '' : ' fill-opacity=".2" stroke-dasharray="4 5"'}/>
+      ${vals.map((f, i) => { const p = pt(i, f); return `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="3.4" fill="#06101c" stroke="${r.color}" stroke-width="2"/>`; }).join('')}
+    </g>`;
+  }).join('');
+  const legend = rows.map(r => `<span class="radar-legend__item" style="--c:${r.color}"><i></i>${esc(r.label)}<b>${fmtInt(r.points)} pts</b></span>`).join('');
+  return `<div class="radar-wrap">
+    <svg class="radar-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.aria || 'Shift radar chart')}" preserveAspectRatio="xMidYMid meet">
+      <circle cx="${cx}" cy="${cy}" r="${R + 30}" class="radar-halo"/>
+      <circle cx="${cx}" cy="${cy}" r="${R + 44}" class="radar-halo radar-halo--outer"/>
+      ${rings}${spokes}${labels}${shapes}
+    </svg>
+    <div class="radar-legend">${legend}</div>
+  </div>`;
 }
 
 /* ============================================================
@@ -624,6 +724,11 @@ function employeeOptionsHTML(selected) {
 
 function openWinModal(opts) {
   const o = opts || {};
+  if (!Store.state.employees.length) {
+    toast('Add a teammate to the roster first, then log the win.', { type: 'info', icon: 'userPlus' });
+    openEmployeeModal(null);
+    return;
+  }
   let catId = o.categoryId || (App.filters.category !== 'all' ? App.filters.category : 'ftw');
   if (!CATEGORIES[catId]) catId = 'ftw';
   const empId = o.employeeId || '';
@@ -1109,6 +1214,15 @@ Object.assign(TTS.actions, {
     next = Math.max(cat.step, next);
     form.winValue.value = normalizeValue(cat.id, next);
     updateWinPreview();
+  },
+  'auth-magic': () => requestAuthEmail('magic'),
+  'auth-forgot': () => requestAuthEmail('recovery'),
+  'auth-retry': () => { enterApp(); },
+  'sign-out': () => openSignOutConfirm(),
+  'sign-out-confirm': async () => {
+    Modal.close();
+    try { await CloudSync.signOut(); } catch (e) { /* session is cleared locally either way */ }
+    location.reload();
   }
 });
 
@@ -1182,6 +1296,7 @@ function bindGlobalEvents() {
     const form = e.target;
     if (form.id === 'winForm') { e.preventDefault(); submitWinForm(form); return; }
     if (form.id === 'employeeForm') { e.preventDefault(); submitEmployeeForm(form); return; }
+    if (form.id === 'authForm') { e.preventDefault(); handlePasswordSignIn(form); return; }
     TTS.submitHandlers.forEach(fn => {
       if (form.dataset.submitHandled === '1') return;
       try {
@@ -1234,8 +1349,253 @@ function bindGlobalEvents() {
     tip.style.top = '6px';
   });
 
-  window.addEventListener('tts:supabase', () => { updateSyncPill(); });
+  window.addEventListener('tts:supabase', () => {
+    updateSyncPill();
+    if (document.body.dataset.page === 'data' && typeof scheduleVaultRerender === 'function') scheduleVaultRerender();
+    const cs = (typeof CloudSync !== 'undefined') ? CloudSync.info() : null;
+    if (App.authed && cs && cs.configured && !cs.signedIn) {
+      App.authed = false;
+      if (Modal.isOpen()) Modal.close();
+      if (Drawer.isOpen()) Drawer.close();
+      showAuthGate({ notice: { type: 'info', text: cs.message || 'Your session ended. Sign in again to keep working.' } });
+    }
+  });
 }
+
+/* ============================================================
+   AUTH GATE + CLOUD BOOT
+   ============================================================ */
+function authNoticeHTML(n) {
+  if (!n) return '';
+  const tone = n.type === 'error' ? 'error' : n.type === 'info' ? 'info' : 'ok';
+  const ico = tone === 'error' ? 'alertTriangle' : tone === 'info' ? 'info' : 'checkCircle';
+  return `<div class="auth-gate__notice auth-gate__notice--${tone}" role="${tone === 'error' ? 'alert' : 'status'}">${icon(ico)}<span>${esc(n.text)}</span></div>`;
+}
+
+function authGateHTML(o) {
+  const opts = o || {};
+  const cs = (typeof CloudSync !== 'undefined') ? CloudSync.info() : { configured: false, host: '', masterEmail: '' };
+  const email = cs.masterEmail || '';
+  const notice = opts.notice || App.authNotice || null;
+  const slot = authNoticeHTML(notice) + (opts.retry ? `<button type="button" class="btn btn--gold btn--block auth-gate__retry" data-action="auth-retry">${icon('refresh')}<span>Try loading the cloud workspace again</span></button>` : '');
+  let body;
+  if (opts.checking) {
+    body = `<div class="auth-gate__checking"><span class="auth-gate__spinner" aria-hidden="true"></span><span>Checking your secure session…</span></div>`;
+  } else if (!cs.configured) {
+    body = `<div class="auth-gate__notice auth-gate__notice--error" role="alert">${icon('alertTriangle')}<span>Supabase is not configured. Open assets/js/config.js and set supabaseUrl, supabaseAnonKey, and masterEmail.</span></div>`;
+  } else {
+    body = `<div class="auth-gate__slot">${slot}</div>
+    <form id="authForm" class="auth-gate__form" novalidate autocomplete="on">
+      <label class="field">
+        <span class="field__label">Master email</span>
+        <span class="field__control auth-gate__locked">${icon('shield')}<input type="email" name="email" value="${esc(email)}" readonly aria-readonly="true" autocomplete="username" aria-label="Master email"></span>
+      </label>
+      <label class="field">
+        <span class="field__label">Password</span>
+        <input class="input" type="password" name="password" id="authPassword" placeholder="Enter your master password" autocomplete="current-password" ${opts.retry ? '' : 'autofocus'}>
+      </label>
+      <p class="form-error" id="authError" role="alert" hidden></p>
+      <button type="submit" class="btn btn--gold btn--block auth-gate__submit" id="authSubmit">${icon('power')}<span>Sign in</span></button>
+    </form>
+    <div class="auth-gate__divider"><span>or</span></div>
+    <button type="button" class="btn btn--ghost btn--block" data-action="auth-magic" id="authMagic">${icon('bolt')}<span>Email me a sign-in link</span></button>
+    <div class="auth-gate__links">
+      <button type="button" class="text-btn" data-action="auth-forgot">${icon('refresh')}Forgot password?</button>
+      <span class="auth-gate__hint">First time here? Use the sign-in link, then set a password in Data Vault → Master Account.</span>
+    </div>`;
+  }
+  return `<div class="auth-gate__bg" aria-hidden="true"></div>
+    <div class="auth-gate__panel" role="dialog" aria-modal="true" aria-label="Master sign in">
+      <div class="auth-gate__brand">
+        <span class="auth-gate__badge"><img src="assets/img/mascot-badge.webp" width="64" height="64" alt="" decoding="async"></span>
+        <span class="auth-gate__brandtxt"><span class="auth-gate__kicker">BUILDING 1195 · SEASON 2026</span><span class="auth-gate__wordmark">THRIVE TO <b>STRIVE 95</b></span></span>
+      </div>
+      <div class="auth-gate__head">
+        <span class="auth-gate__lock">${icon('lock')}</span>
+        <span class="eyebrow eyebrow--gold">MASTER ACCESS</span>
+        <h1>Cloud workspace sign in</h1>
+        <p>Every teammate, win, and target lives in Supabase. Sign in with the master account to open the boards on this device.</p>
+      </div>
+      ${body}
+      <div class="auth-gate__foot">${icon('database')}<span>Cloud-backed by Supabase${cs.host ? ' · ' + esc(cs.host) : ''} · No tracker data is stored in this browser</span></div>
+    </div>`;
+}
+
+function authGateEl() {
+  let el = document.getElementById('authGate');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'authGate';
+    el.className = 'auth-gate';
+    document.body.appendChild(el);
+  }
+  return el;
+}
+
+function showAuthGate(opts) {
+  const o = opts || {};
+  App.authed = false;
+  if (!o.keepNotice) App.authNotice = o.notice || null;
+  document.body.classList.add('auth-locked');
+  const el = authGateEl();
+  el.innerHTML = authGateHTML({ checking: !!o.checking, notice: o.notice || null, retry: !!o.retry });
+  el.hidden = false;
+  if (!o.checking) {
+    requestAnimationFrame(() => {
+      const f = el.querySelector('[autofocus]') || el.querySelector('#authPassword') || el.querySelector('.auth-gate__panel button');
+      if (f) { try { f.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+    });
+  }
+}
+
+function hideAuthGate() {
+  const el = document.getElementById('authGate');
+  if (el) { el.hidden = true; el.innerHTML = ''; }
+  document.body.classList.remove('auth-locked');
+}
+
+function setAuthNotice(notice) {
+  App.authNotice = notice || null;
+  const slot = document.querySelector('#authGate .auth-gate__slot');
+  if (slot) slot.innerHTML = authNoticeHTML(App.authNotice);
+}
+
+async function requestAuthEmail(kind) {
+  const magicBtn = document.getElementById('authMagic');
+  const errEl = document.getElementById('authError');
+  if (errEl) errEl.hidden = true;
+  if (magicBtn) magicBtn.disabled = true;
+  try {
+    if (kind === 'magic') {
+      const em = await CloudSync.sendMagicLink();
+      setAuthNotice({ type: 'ok', text: 'Sign-in link sent to ' + em + '. Open that email on this device and tap the link. It works once and expires soon.' });
+    } else {
+      const em = await CloudSync.sendRecovery();
+      setAuthNotice({ type: 'ok', text: 'Password reset link sent to ' + em + '. Open the email and follow the link to choose a new password.' });
+    }
+  } catch (err) {
+    setAuthNotice({ type: 'error', text: (err && err.message) || 'Could not send the email. Try again in a moment.' });
+  }
+  if (magicBtn) magicBtn.disabled = false;
+}
+
+async function handlePasswordSignIn(form) {
+  const errEl = document.getElementById('authError');
+  if (errEl) errEl.hidden = true;
+  const pw = String(form.password.value || '');
+  if (!pw) { showFormError('authError', 'Enter your master password, or choose Email me a sign-in link.'); return; }
+  const btn = document.getElementById('authSubmit');
+  if (btn) { btn.disabled = true; btn.classList.add('is-busy'); }
+  try {
+    await CloudSync.signInWithPassword(form.email.value, pw);
+    await enterApp();
+  } catch (err) {
+    showFormError('authError', (err && err.message) || 'Sign-in failed. Try again.');
+    if (btn) { btn.disabled = false; btn.classList.remove('is-busy'); }
+    form.password.value = '';
+    try { form.password.focus(); } catch (e) { /* ignore */ }
+    return;
+  }
+  if (btn) { btn.disabled = false; btn.classList.remove('is-busy'); }
+}
+
+/* Load the cloud workspace into memory, then show the app. Runs after every sign-in. */
+async function enterApp() {
+  let row = null;
+  try {
+    row = await CloudSync.fetchState();
+    if (row && row.data) {
+      Store.replaceAll(row.data, 'cloud-load');
+    } else {
+      /* First run for this project: create the workspace row with the empty roster. */
+      Store.commit('cloud-load');
+      await CloudSync.push();
+    }
+  } catch (err) {
+    const isAuth = err && err.name === 'AuthError';
+    showAuthGate({
+      notice: { type: 'error', text: isAuth ? (err.message || 'Your session ended. Sign in again.') : ('Could not load the cloud workspace. ' + ((err && err.message) || 'Check your connection and try again.')) },
+      retry: !isAuth
+    });
+    return;
+  }
+  App.authed = true;
+  App.authNotice = null;
+  App.local.cloudSnapshots = null;
+  App.local.cloudSnapshotsError = false;
+  hideAuthGate();
+  const wantNew = new URLSearchParams(location.search).get('action') === 'new';
+  if (wantNew) { try { history.replaceState(null, '', location.pathname + location.hash); } catch (e) { /* ignore */ } }
+  updatePendingBadges();
+  renderPage();
+  if (wantNew) openWinModal({});
+  if (App.recoveryPending) { App.recoveryPending = false; openRecoveryModal(); }
+}
+
+async function bootAuth() {
+  if (typeof CloudSync === 'undefined' || !CloudSync.CONFIGURED) { showAuthGate({}); return; }
+  showAuthGate({ checking: true });
+  const res = await CloudSync.restoreSession();
+  if (res.signedIn) {
+    App.recoveryPending = !!res.recovery;
+    await enterApp();
+    return;
+  }
+  showAuthGate({ notice: res.error ? { type: 'error', text: res.error } : (res.notice || null) });
+}
+
+function openSignOutConfirm() {
+  Modal.open(`<div class="modal-head">
+      <span class="modal-head__ico">${icon('power')}</span>
+      <div class="modal-head__copy"><span class="eyebrow">MASTER ACCOUNT</span><h2>Sign out?</h2><p>This device will lock and return to the master sign-in screen.</p></div>
+      <button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">${icon('x')}</button>
+    </div>
+    <div class="confirm-body"><p class="confirm-copy">The tracker stays safe in Supabase. You need the master password or a new email link to sign in again.</p></div>
+    <div class="modal-foot">
+      <button type="button" class="btn btn--ghost" data-action="close-modal">Cancel</button>
+      <button type="button" class="btn btn--gold" data-action="sign-out-confirm">${icon('power')}<span>Sign out</span></button>
+    </div>`, { size: 'md', label: 'Sign out' });
+}
+
+function openRecoveryModal() {
+  const cs = CloudSync.info();
+  const email = cs.email || cs.masterEmail || '';
+  Modal.open(`<div class="modal-head">
+      <span class="modal-head__ico">${icon('lock')}</span>
+      <div class="modal-head__copy"><span class="eyebrow">MASTER ACCOUNT</span><h2>Set a new master password</h2><p>Your reset link for ${esc(email)} worked. Choose a password you can use on every device.</p></div>
+      <button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">${icon('x')}</button>
+    </div>
+    <form id="recoveryForm" class="employee-form" novalidate autocomplete="off">
+      <label class="field"><span class="field__label">New password</span><input class="input" type="password" name="password" minlength="8" autocomplete="new-password" placeholder="At least 8 characters" required autofocus></label>
+      <label class="field"><span class="field__label">Confirm password</span><input class="input" type="password" name="confirm" minlength="8" autocomplete="new-password" placeholder="Type it again" required></label>
+      <p class="field__help">${icon('info')} The password goes only to Supabase Auth. It is never stored in this app or sent anywhere else.</p>
+      <p class="form-error" id="recoveryError" role="alert" hidden></p>
+      <div class="modal-foot">
+        <button type="button" class="btn btn--ghost" data-action="close-modal">Later</button>
+        <button type="submit" class="btn btn--gold">${icon('lock')}<span>Save password</span></button>
+      </div>
+    </form>`, { size: 'md', label: 'Set a new master password' });
+}
+
+TTS.submitHandlers.push(form => {
+  if (form.id !== 'recoveryForm') return false;
+  const errEl = document.getElementById('recoveryError');
+  if (errEl) errEl.hidden = true;
+  const pw = String(form.password.value || '');
+  const pw2 = String(form.confirm.value || '');
+  if (pw.length < 8) { showFormError('recoveryError', 'Use at least 8 characters for the master password.'); return true; }
+  if (pw !== pw2) { showFormError('recoveryError', 'The two passwords do not match.'); return true; }
+  const btn = form.querySelector('button[type="submit"]');
+  if (btn) btn.disabled = true;
+  CloudSync.updatePassword(pw).then(() => {
+    Modal.close();
+    toast('Master password saved. You can now sign in with your email and password on any device.', { type: 'success', icon: 'lock', duration: 6500 });
+  }).catch(err => {
+    if (btn) btn.disabled = false;
+    showFormError('recoveryError', (err && err.message) || 'Could not save the password. Try again.');
+  });
+  return true;
+});
 
 /* ============================================================
    INIT
@@ -1251,9 +1611,7 @@ function registerServiceWorker() {
 function initApp() {
   renderShell();
   bindGlobalEvents();
-  renderPage();
   registerServiceWorker();
-  const params = new URLSearchParams(location.search);
-  if (params.get('action') === 'new') openWinModal({});
+  bootAuth();
 }
 document.addEventListener('DOMContentLoaded', initApp);

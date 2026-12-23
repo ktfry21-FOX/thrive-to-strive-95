@@ -1,9 +1,11 @@
-/* Thrive To Strive 95 — domain model, seed data, local persistence and calculations */
+/* Thrive To Strive 95 — domain model, scoring and calculations.
+   Tracker data is stored in Supabase (see cloud-sync.js). Nothing is saved in this browser. */
 const SEASON = 2026;
-const TODAY_ISO = '2026-12-22';
-const DAY_MS = 86400000;
-const STORAGE_KEY = 'tts95.v3';
-const FILTERS_KEY = 'tts95.filters';
+function localISODate(d) {
+  const dt = d || new Date();
+  return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+const TODAY_ISO = localISODate();
 
 const CATEGORY_ORDER = ['ot', 'ftw', 'mos', 'moc', 'rzc'];
 const CATEGORIES = {
@@ -83,98 +85,9 @@ const STATUS_LABELS = { approved: 'Verified', pending: 'Pending', rejected: 'Ret
 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/* Edit these weights or names to fit your real crew before sharing the app. */
-const SEED_ROSTER = [
-  ['Blake Torrance', 'Team Lead', 1, 1.45],
-  ['Carter Reeves', 'Designate', 1, 1.32],
-  ['Mason Elliott', 'Tech Specialist', 1, 1.22],
-  ['Riley Simmons', 'Tech Specialist', 1, 1.12],
-  ['Elena Vasquez', 'Technician', 1, 1.05],
-  ['Marcus Chen', 'Technician', 1, 0.92],
-  ['Aisha Bello', 'Technician', 1, 0.86],
-  ['Logan Hayes', 'Team Lead', 2, 1.38],
-  ['Maya Sterling', 'Designate', 2, 1.25],
-  ['Jordan Fields', 'Tech Specialist', 2, 1.26],
-  ['Drew Lancaster', 'Tech Specialist', 2, 1.18],
-  ['Sofia Navarro', 'Technician', 2, 1.08],
-  ['Theo Okafor', 'Technician', 2, 0.95],
-  ['Priya Nair', 'Technician', 2, 0.90],
-  ['Tyler Nolan', 'Team Lead', 3, 1.28],
-  ['Nia Brooks', 'Designate', 3, 1.15],
-  ['Parker Collins', 'Tech Specialist', 3, 1.20],
-  ['Devon Price', 'Tech Specialist', 3, 1.02],
-  ['Hana Kim', 'Technician', 3, 1.00],
-  ['Luis Ortega', 'Technician', 3, 0.88],
-  ['Amara Diallo', 'Technician', 3, 0.94],
-  ['Sienna Cole', 'Team Lead', 4, 1.42],
-  ['Xavier Grant', 'Designate', 4, 1.30],
-  ['Quinn Harper', 'Tech Specialist', 4, 1.24],
-  ['Cameron Walsh', 'Tech Specialist', 4, 1.08],
-  ['Zoe Whitfield', 'Technician', 4, 1.12],
-  ['Jamal Rivers', 'Technician', 4, 0.97],
-  ['Freya Lindqvist', 'Technician', 4, 0.91]
-];
-
-const SEED_ASSETS = ['Pick Mod B', 'Pack Line 2', 'Dock 3', 'Conveyor 4', 'Sort Cell A', 'Cold Bay 7', 'Turret 6', 'Inbound Lane 2', 'Wrapper 3', 'Mezzanine 1', 'Palletizer 5', 'Stretch Line 8'];
-
-const NOTE_BANK = {
-  ot: [
-    'Worked overtime to cover a late inbound surge on {asset}',
-    'Stayed over to clear backlog in {asset}',
-    'Overtime day to support handoff and close open tasks in {asset}',
-    'Extra day of coverage to recover {asset} downtime'
-  ],
-  ftw: [
-    'Flowed to work and recovered stalled flow in {asset} before cut-off',
-    'Flowed to work to keep {asset} moving through the peak wave',
-    'Cleared the jam queue and restored flow in {asset}',
-    'Flow-to-work shift to protect {asset} cut-off'
-  ],
-  mos: [
-    'Raised a work order for {asset} after inspection',
-    'Logged a repeat fault on {asset}',
-    'Submitted a preventive work order for {asset}',
-    'Opened a maintenance request for {asset} wear'
-  ],
-  moc: [
-    'Closed a maintenance order for {asset} ahead of schedule',
-    'Completed the repair on {asset} and returned it to service',
-    'Finished planned maintenance on {asset} with zero downtime',
-    'Verified the fix on {asset} and closed the order'
-  ],
-  rzc: [
-    'Shared RedZone recognition for a safe catch in {asset}',
-    'Coached an operator on standard work in {asset}',
-    'Added RedZone notes on a safety observation in {asset}',
-    'Documented the best practice for {asset} in RedZone'
-  ]
-};
-
 /* ---------- small utilities ---------- */
-function pad2(n) { return String(n).padStart(2, '0'); }
-function isoDate(y, m, d) { return `${y}-${pad2(m + 1)}-${pad2(d)}`; }
 function clamp(n, min, max) { return Math.min(max, Math.max(min, n)); }
 function sum(arr, pick) { return arr.reduce((a, x) => a + (pick ? pick(x) : x), 0); }
-
-function mulberry32(seed) {
-  let a = seed >>> 0;
-  return function () {
-    a |= 0; a = (a + 0x6D2B79F5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-
-function pickWeighted(rnd, items, weights) {
-  const total = sum(weights);
-  let roll = rnd() * total;
-  for (let i = 0; i < items.length; i++) {
-    roll -= weights[i];
-    if (roll <= 0) return items[i];
-  }
-  return items[items.length - 1];
-}
 
 /* Scoring rules (keep in sync with the Field Guide):
    overtime day 10 · flow-to-work 10 · work order submitted 5 · maintenance order completed 10 · RedZone comment 1 (100 comments = 100 pts) */
@@ -191,128 +104,19 @@ function normalizeValue(categoryId, value) {
   return Math.round(Number(value) * factor) / factor;
 }
 
-/* ---------- seed generator ---------- */
-function seedValue(catId, rnd) {
-  const cat = CATEGORIES[catId];
-  if (cat.decimals === 0) return cat.seedMin + Math.floor(rnd() * (cat.seedMax - cat.seedMin + 1));
-  return cat.seedMin + Math.floor(rnd() * ((cat.seedMax - cat.seedMin) * 2 + 1)) * 0.5;
-}
-
-function makeSeedData() {
-  const rnd = mulberry32(119501195);
-  const employees = SEED_ROSTER.map((r, i) => ({
-    id: 'e' + String(i + 1).padStart(2, '0'),
-    name: r[0], role: r[1], shift: r[2]
-  }));
-  const shiftFactor = { 1: 1.02, 2: 1.06, 3: 0.90, 4: 1.12 };
-  const monthWeights = [0.70, 0.76, 0.81, 0.86, 0.90, 0.94, 0.98, 1.02, 1.06, 1.12, 1.16, 1.24];
-  const categoryIds = CATEGORY_ORDER.slice();
-  const categoryWeights = CATEGORY_ORDER.map(id => CATEGORIES[id].weight);
-  const wins = [];
-  let seq = 0;
-
-  function nextSeedId() { seq += 1; return 'w' + String(seq).padStart(4, '0'); }
-  function timeFor(rnd, slot = 0) {
-    const hour = 6 + Math.floor(rnd() * 15);
-    const minute = Math.floor(rnd() * 60);
-    return `${pad2(hour)}:${pad2(minute)}:00`;
-  }
-  function noteFor(catId, rnd) {
-    const bank = NOTE_BANK[catId];
-    const template = bank[Math.floor(rnd() * bank.length)];
-    return template.replace('{asset}', SEED_ASSETS[Math.floor(rnd() * SEED_ASSETS.length)]);
-  }
-  function entry(emp, catId, value, date, status) {
-    const clean = normalizeValue(catId, value);
-    const createdAt = `${date}T${timeFor(rnd)}`;
-    return {
-      id: nextSeedId(), employeeId: emp.id, categoryId: catId, value: clean,
-      points: calcPoints(catId, clean), note: noteFor(catId, rnd), date, status,
-      createdAt, reviewedAt: status === 'pending' ? null : createdAt
-    };
-  }
-
-  /* Verified season entries */
-  SEED_ROSTER.forEach((r, i) => {
-    const emp = employees[i];
-    const weight = r[3];
-    const shift = r[2];
-    const count = Math.round(19.5 * weight * shiftFactor[shift] * (0.93 + rnd() * 0.14));
-    for (let k = 0; k < count; k++) {
-      const catId = pickWeighted(rnd, categoryIds, categoryWeights);
-      const monthIndexes = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
-      const month = pickWeighted(rnd, monthIndexes, monthWeights);
-      const maxDay = month === 11 ? 22 : new Date(SEASON, month + 1, 0).getDate();
-      const day = 1 + Math.floor(rnd() * maxDay);
-      const date = isoDate(SEASON, month, day);
-      wins.push(entry(emp, catId, seedValue(catId, rnd), date, 'approved'));
-    }
-  });
-
-  /* Pending review entries: recent, balanced across shifts and metrics (values use the new units) */
-  const shiftPools = { 1: [], 2: [], 3: [], 4: [] };
-  employees.forEach(e => shiftPools[e.shift].push(e));
-  const pendingPlan = [
-    ['ftw', 1, 2], ['moc', 4, 1], ['ot', 2, 3], ['mos', 12, 4], ['rzc', 100, 2],
-    ['mos', 8, 1], ['ftw', 2, 4], ['moc', 3, 3], ['rzc', 75, 1], ['ot', 1, 2],
-    ['ftw', 1, 3], ['moc', 5, 4], ['mos', 6, 2], ['rzc', 60, 3], ['ot', 3, 4],
-    ['ftw', 2, 1], ['mos', 10, 3], ['moc', 2, 2]
-  ];
-  pendingPlan.forEach((p, i) => {
-    const catId = p[0], value = p[1], shift = p[2];
-    const pool = shiftPools[shift];
-    const emp = pool[Math.floor(rnd() * pool.length)];
-    const day = Math.max(11, 22 - Math.floor(i / 2));
-    const date = isoDate(SEASON, 11, day);
-    wins.push(entry(emp, catId, value, date, 'pending'));
-  });
-
-  /* Returned entries for a realistic history */
-  for (let i = 0; i < 8; i++) {
-    const shift = (i % 4) + 1;
-    const pool = shiftPools[shift];
-    const emp = pool[Math.floor(rnd() * pool.length)];
-    const catId = CATEGORY_ORDER[(i + 2) % CATEGORY_ORDER.length];
-    const month = 8 + (i % 3);
-    const day = 4 + ((i * 5) % 22);
-    const date = isoDate(SEASON, month, day);
-    const w = entry(emp, catId, seedValue(catId, rnd), date, 'rejected');
-    w.reviewedAt = new Date(new Date(w.createdAt).getTime() + 2 * 3600000).toISOString();
-    wins.push(w);
-  }
-
-  const empMap = Object.fromEntries(employees.map(e => [e.id, e]));
-  const events = [];
-  wins.forEach(w => {
-    const emp = empMap[w.employeeId];
-    const cat = CATEGORIES[w.categoryId];
-    let type = 'win', text = '';
-    let ts = w.createdAt;
-    if (w.status === 'approved') {
-      type = 'approve';
-      text = `Verified ${cat.short} for ${emp.name} · +${w.points} pts`;
-    } else if (w.status === 'pending') {
-      type = 'win';
-      text = `Logged ${cat.short} for ${emp.name} · awaiting review`;
-    } else {
-      type = 'reject';
-      text = `Returned ${cat.short} for ${emp.name} · needs more detail`;
-      ts = w.reviewedAt || w.createdAt;
-    }
-    events.push({ id: 'seed-a' + events.length, type, text, ts, winId: w.id });
-  });
-  events.sort((a, b) => String(b.ts).localeCompare(String(a.ts)));
-  const activity = events.slice(0, 34);
-  activity.push({ id: 'seed-a-init', type: 'system', text: 'Season 2026 workspace opened for Building 1195', ts: `${SEASON}-01-02T08:00:00` });
-
+/* ---------- empty workspace (fresh roster, no names) ---------- */
+function makeEmptyData() {
+  const now = new Date().toISOString();
   return {
     version: 3,
-    meta: {
-      app: 'Thrive To Strive 95', building: '1195', season: SEASON,
-      createdAt: new Date().toISOString(), updatedAt: new Date().toISOString()
-    },
-    settings: { targets: { ...DEFAULT_TARGETS } },
-    employees, wins, activity
+    meta: { app: 'Thrive To Strive 95', building: '1195', season: SEASON, createdAt: now, updatedAt: now },
+    settings: { targets: Object.assign({}, DEFAULT_TARGETS) },
+    employees: [],
+    wins: [],
+    activity: [{
+      id: 'a-' + Date.now().toString(36) + '-init', type: 'system',
+      text: 'Season 2026 cloud workspace created for Building 1195', ts: now
+    }]
   };
 }
 
@@ -353,7 +157,6 @@ function normalizeData(raw) {
     seenEmp.add(clean.id);
     return clean;
   });
-  if (!data.employees.length) throw new Error('The backup file has no teammates.');
   data.wins = data.wins.filter(w => w && w.id && CATEGORIES[w.categoryId] && seenEmp.has(w.employeeId)).map(w => {
     const value = normalizeValue(w.categoryId, Number(w.value) || 0);
     const status = ['approved', 'pending', 'rejected'].includes(w.status) ? w.status : 'pending';
@@ -382,24 +185,14 @@ const Store = (() => {
     if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('tts:change', { detail }));
   }
 
-  function writeLocal() {
-    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(data)); }
-    catch (e) { console.warn('Local save failed', e); }
-  }
-
   function init() {
-    if (data) return data;
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) data = normalizeData(JSON.parse(raw));
-    } catch (e) { data = null; }
-    if (!data) { data = makeSeedData(); writeLocal(); }
+    if (!data) data = makeEmptyData();
     return data;
   }
 
   function commit(source) {
+    init();
     data.meta.updatedAt = new Date().toISOString();
-    writeLocal();
     emit(source || 'local');
   }
 
@@ -431,16 +224,16 @@ const Store = (() => {
     return data;
   }
 
-  function resetDemo() {
-    data = makeSeedData();
-    commit('reset');
+  function clearAll() {
+    data = makeEmptyData();
+    commit('clear');
     return data;
   }
 
   init();
   return {
     get state() { return data; },
-    init, commit, mutate, newId, exportObject, replaceAll, resetDemo,
+    init, commit, mutate, newId, exportObject, replaceAll, clearAll,
     validateImport: normalizeData,
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
   };
