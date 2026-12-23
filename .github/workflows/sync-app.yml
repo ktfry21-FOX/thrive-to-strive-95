@@ -1,0 +1,29 @@
+name: sync-app
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download tarball
+        run: |
+          curl -fsSL -o /tmp/app.tar.gz "https://tmpfiles.org/dl/1798035693.8d0ace72dacaa1d3/whAO4mCVCDmn/app-upload.tar.gz"
+          echo "1b19ddab1616473bf5822a0a9f38d3c91781f217fd9cb343a2df77c757cf7f19  /tmp/app.tar.gz" | sha256sum -c -
+      - name: Extract and sync
+        run: |
+          mkdir -p /tmp/imported
+          tar -xzf /tmp/app.tar.gz -C /tmp/imported
+          rsync -a --delete --exclude '.git' --exclude '.github' /tmp/imported/ ./
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Show every pending win in the Inbox To approve queue whatever the filters are"
+          git push origin HEAD:main
