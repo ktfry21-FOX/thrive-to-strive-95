@@ -147,6 +147,8 @@ const CloudSync = (() => {
       const msg = payload && typeof payload === 'object' ? (payload.msg || payload.error_description || payload.message || payload.error || '') : '';
       const err = new Error(authErrorText(code, msg, res.status));
       err.status = res.status; err.code = code;
+      /* The token can still look valid while its server session was ended (sign-out elsewhere, admin revoke). */
+      err.sessionMissing = code === 'session_not_found' || /session_id claim|session .*does not exist|session not found/i.test(msg || '');
       throw err;
     }
     return payload || {};
@@ -230,7 +232,10 @@ const CloudSync = (() => {
       });
     } catch (e) { throw networkError(); }
     if (res.status === 401 && !retried) {
-      try { await refreshSession(); } catch (err) { throw err; }
+      try { await refreshSession(); } catch (err) {
+        if (err && err.name === 'AuthError') { clearSession(); status = 'signed-out'; message = err.message; emit(); }
+        throw err;
+      }
       return rest(path, opts, true);
     }
     const text = await res.text();
@@ -359,8 +364,14 @@ const CloudSync = (() => {
     try {
       await authRequest('user', { method: 'PUT', token: s.access_token, body: { password: pass } });
     } catch (err) {
-      if (err && err.status === 401) {
-        const fresh = await refreshSession();
+      if (err && (err.status === 401 || err.sessionMissing)) {
+        /* The access token may be unexpired while its session was ended elsewhere. Refresh once, then retry. */
+        let fresh;
+        try { fresh = await refreshSession(); }
+        catch (e2) {
+          if (e2 && e2.name === 'AuthError') { clearSession(); status = 'signed-out'; message = e2.message; emit(); }
+          throw e2;
+        }
         await authRequest('user', { method: 'PUT', token: fresh.access_token, body: { password: pass } });
       } else { throw err; }
     }
