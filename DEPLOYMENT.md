@@ -10,12 +10,14 @@ All app files are committed at the repo root. `.gitignore` keeps local clutter o
 
 ## 2. Vercel
 
-1. Open [vercel.com/new/clone?repository-url=https://github.com/ktfry21-FOX/thrive-to-strive-95](https://vercel.com/new/clone?repository-url=https://github.com/ktfry21-FOX/thrive-to-strive-95) and sign in with GitHub.
-2. Import the `thrive-to-strive-95` repository. Framework preset: **Other**. Build command: none. Output directory: `.` (leave the default).
-3. Click **Deploy**. The site goes live at `https://thrive-to-strive-95.vercel.app`.
-4. After every push to `main`, Vercel redeploys automatically.
+**Live site: https://thrive-to-strive-95.vercel.app**
 
-`vercel.json` adds static security headers, no-cache for `sw.js`, and the correct content type for `manifest.webmanifest`.
+- Project: `thrive-to-strive-95` on Vercel scope `mr-fox2` (project id `prj_t4caPLONn3kGugZgYxIjAkLMtPZt`).
+- Linked to GitHub repo `ktfry21-FOX/thrive-to-strive-95`, production branch `main`. Every push to `main` deploys automatically. No build step: framework preset **Other**, no build command, output directory `.` (root).
+- Manual deploy from the project folder: `npx vercel deploy --prod` (needs `VERCEL_TOKEN` or a logged-in Vercel CLI).
+- To recreate from scratch: open [vercel.com/new/clone?repository-url=https://github.com/ktfry21-FOX/thrive-to-strive-95](https://vercel.com/new/clone?repository-url=https://github.com/ktfry21-FOX/thrive-to-strive-95), import the repo, keep framework **Other**, and click **Deploy**.
+
+`vercel.json` adds static security headers, no-cache for `sw.js`, and the correct content type for `manifest.webmanifest`. `.vercelignore` keeps `.git`, `.vercel`, `.preview`, `.env*`, logs, and old AURUM files out of CLI uploads.
 
 ## 3. Supabase (optional cloud sync)
 

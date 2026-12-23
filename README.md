@@ -68,7 +68,12 @@ A local HTTP server is needed for the service worker. The app also works when op
 
 ## Deploy
 
-See [DEPLOYMENT.md](DEPLOYMENT.md) for GitHub, Vercel, and Supabase steps.
+- **Live site:** https://thrive-to-strive-95.vercel.app
+- **Host:** Vercel project `thrive-to-strive-95` (scope `mr-fox2`), linked to this GitHub repo, production branch `main`. Every push to `main` deploys automatically. No build step.
+- `vercel.json` sets static headers. `.vercelignore` keeps scratch files, `.env*`, `.preview/`, and old AURUM files out of CLI uploads.
+- **Supabase:** optional cloud sync. Project URL and anon key go in `assets/js/config.js` after you run `supabase/schema.sql`.
+
+See [DEPLOYMENT.md](DEPLOYMENT.md) for full GitHub, Vercel, and Supabase steps.
 
 ## Project layout
 
