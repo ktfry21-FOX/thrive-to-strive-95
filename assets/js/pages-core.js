@@ -19,8 +19,8 @@ function chartCardHTML(cfg) {
   const period = PERIODS[cfg.period] || PERIODS.ytd;
   const dimmed = cfg.period !== 'ytd' && cfg.period !== 'all';
   const meta = cfg.meta || (cat
-    ? `Monthly approved ${esc(cat.name)} (${esc(unit)}). ${dimmed ? period.short + ' is highlighted; earlier months are shown for context.' : 'All twelve months of the 2026 season.'}`
-    : `Monthly Strive Points across all five metrics. ${dimmed ? period.short + ' is highlighted; earlier months are shown for context.' : 'All twelve months of the 2026 season.'}`);
+    ? `Monthly approved ${esc(cat.name)} (${esc(unit)}). ${dimmed ? period.short + ' is highlighted; other months are shown for context.' : 'All twelve months of the 2026 season.'}`
+    : `Monthly Strive Points across all five metrics. ${dimmed ? period.short + ' is highlighted; other months are shown for context.' : 'All twelve months of the 2026 season.'}`);
   const right = cfg.right || `<span class="chart-pill"${cat ? ` style="--c:${cat.color};--c-rgb:${cat.rgb}"` : ''}>${icon(cat ? cat.icon : 'sparkles')}${cat ? esc(cat.short) : 'Strive Points'}</span>`;
   return `<section class="panel chart-panel">
     ${sectionHead(cfg.kicker || 'SEASON MOMENTUM', cfg.title || 'Momentum Curve', right)}
@@ -71,7 +71,7 @@ TTS.pages.command = function renderCommand() {
         <span class="hero-chip">EST. 1995</span>
       </div>
       <h1 class="hero__title">Track every win.<br><span class="gold-text">Strive for my score.</span></h1>
-      <p class="hero__desc">This is my tracker for Building 1195. I log wins here, and anyone on the floor can send theirs in with the QR code. Every win I approve adds Strive Points using my category values: overtime days, flow-to-work, work orders submitted, maintenance orders completed, and RedZone comments.</p>
+      <p class="hero__desc">This is my tracker for Building 1195. I log wins here, and anyone on the floor can send theirs in with the QR code. Every win I approve adds Strive Points using my category values: overtime days, flow-to-work, work orders submitted, maintenance orders completed, and RedZone comments. I can view the full season or track any single month.</p>
       <div class="hero__actions">
         <button type="button" class="btn btn--gold" data-action="open-win">${icon('bolt')}<span>Log a Win</span></button>
         <a class="btn btn--ghost" href="review.html#qr">${icon('inbox')}<span>QR &amp; Inbox</span></a>
@@ -141,8 +141,12 @@ TTS.pages.command = function renderCommand() {
       <span class="ring-gauge__sub">${fmtValue(id, m.value)} / ${fmtValue(id, target)} ${esc(c.unitShort || c.unit)}</span>
     </button>`;
   }).join('');
+  const ringTitle = period.kind === 'month' ? `${esc(period.label)} Target Rings` : 'Season Target Rings';
+  const ringHint = period.kind === 'month'
+    ? 'Approved progress vs the monthly pace target (yearly ÷ 12) · tap a ring to focus'
+    : `Approved progress vs ${esc(period.label)} target · tap a ring to focus`;
   const ringsHTML = `<section class="panel target-rings-panel">
-    ${sectionHead('TARGET LOCK-ON', 'Season Target Rings', `<span class="head-hint">${icon('target')}Approved progress vs ${esc(period.label)} target · tap a ring to focus</span>`)}
+    ${sectionHead('TARGET LOCK-ON', ringTitle, `<span class="head-hint">${icon('target')}${ringHint}</span>`)}
     <div class="ring-gauges">${ringDefs}</div>
   </section>`;
 
@@ -197,6 +201,59 @@ TTS.pages.command = function renderCommand() {
     <p class="chart-meta">${cat ? 'Share of approved ' + esc(cat.name) + ' (' + esc(cat.unit) + ')' : 'Share of approved Strive Points'} · ${esc(period.label)}</p>
     <div class="shift-mini-grid">${shiftMiniCards}</div>
     <div class="shift-battle-total"><span>Combined shift output</span><strong>${cat ? fmtValue(cat.id, shifts.reduce((a, s) => a + s.metrics[cat.id].value, 0)) + ' ' + esc(cat.unit) : fmtInt(shifts.reduce((a, s) => a + s.points, 0)) + ' pts'}</strong></div>
+  </section>`;
+
+  /* Month by Month tracker (all five categories, follows shift and designation filters) */
+  const curMonthKey = currentMonthPeriodId();
+  const monthSeries = scope.category === 'all' ? series : monthlySeries({ category: 'all', shift: scope.shift, role: scope.role });
+  const monthTotals = { wins: sum(monthSeries, r => r.wins), points: sum(monthSeries, r => r.points), metrics: {} };
+  CATEGORY_ORDER.forEach(id => { monthTotals.metrics[id] = sum(monthSeries, r => r.metrics[id].value); });
+  const peakMonth = monthSeries.reduce((best, r) => (r.points > best.points ? r : best), monthSeries[0]);
+  const activeMonthCount = monthSeries.filter(r => r.wins > 0).length;
+  const avgMonthPts = activeMonthCount ? Math.round(monthTotals.points / activeMonthCount) : 0;
+  const monthBtnPeriod = scope.period === curMonthKey ? 'ytd' : curMonthKey;
+  const monthBtnLabel = scope.period === curMonthKey ? 'Full season' : 'This month';
+  const monthRowsHTML = monthSeries.map(r => {
+    const isSel = scope.period === r.key;
+    const isCur = r.key === curMonthKey;
+    return `<tr class="month-row${isSel ? ' is-sel' : ''}${isCur ? ' is-current' : ''}">
+      <td>
+        <button type="button" class="month-pick" data-action="pick-period" data-period="${r.key}" aria-pressed="${isSel}" title="Track ${esc(MONTH_NAMES[r.m])} ${SEASON} on every board">
+          <strong>${esc(MONTH_NAMES[r.m])}</strong>
+          ${isCur ? '<span class="month-now">This month</span>' : `<small>${SEASON}</small>`}
+        </button>
+      </td>
+      <td class="num">${fmtInt(r.wins)}</td>
+      ${CATEGORY_ORDER.map(id => `<td class="num col-metric${scope.category === id ? ' is-sel' : ''}">${fmtValue(id, r.metrics[id].value)}</td>`).join('')}
+      <td class="num td-points"><strong>${fmtInt(r.points)}</strong></td>
+    </tr>`;
+  }).join('');
+  const monthTableHTML = monthTotals.wins
+    ? `<div class="table-scroll">
+        <table class="data-table month-table">
+          <thead><tr>
+            <th>Month</th><th class="num">Wins</th>
+            ${CATEGORY_ORDER.map(id => `<th class="num col-metric${scope.category === id ? ' is-sel' : ''}" title="${esc(CATEGORIES[id].name)}">${esc(CATEGORIES[id].short)}</th>`).join('')}
+            <th class="num">Points</th>
+          </tr></thead>
+          <tbody>${monthRowsHTML}</tbody>
+          <tfoot><tr class="month-total">
+            <td><strong>2026 season total</strong></td>
+            <td class="num">${fmtInt(monthTotals.wins)}</td>
+            ${CATEGORY_ORDER.map(id => `<td class="num col-metric${scope.category === id ? ' is-sel' : ''}">${fmtValue(id, monthTotals.metrics[id])}</td>`).join('')}
+            <td class="num td-points"><strong>${fmtInt(monthTotals.points)}</strong></td>
+          </tr></tfoot>
+        </table>
+      </div>`
+    : emptyState('calendar', 'No monthly totals yet', 'Log a win and approve wins to fill in each month of 2026.');
+  const monthPanel = `<section class="panel table-panel month-panel" id="months">
+    ${sectionHead('2026 MONTH TRACKER', 'Month by Month', `<button type="button" class="btn btn--ghost btn--sm month-jump" data-action="pick-period" data-period="${monthBtnPeriod}">${icon('calendar')}<span>${monthBtnLabel}</span></button>`)}
+    <p class="month-meta chart-meta">${icon('info')} Approved wins grouped by month${scope.shift !== 'all' ? ' · Shift ' + esc(scope.shift) : ''}${scope.role !== 'all' ? ' · ' + esc(scope.role) : ''}. Click a month to track it on every board. Points use my current values.${period.kind === 'month' ? ' Showing <strong>' + esc(period.label) + '</strong> on the boards.' : ''}</p>
+    ${monthTableHTML}
+    <div class="table-foot">
+      <span>${icon('flame')} Peak month: <strong>${peakMonth.points > 0 ? esc(peakMonth.label) + ' · ' + fmtInt(peakMonth.points) + ' pts' : '—'}</strong></span>
+      <span>${activeMonthCount ? activeMonthCount + ' active month' + (activeMonthCount === 1 ? '' : 's') + ' · ' + fmtInt(avgMonthPts) + ' avg pts per active month' : 'No active months yet'}</span>
+    </div>
   </section>`;
 
   /* Big shift-vs-shift column chart (always all four crews) */
@@ -321,7 +378,7 @@ TTS.pages.command = function renderCommand() {
 
   return `<div class="page">
     ${heroHTML}
-    ${filterBar(['period', 'category', 'shift', 'role'], `${fmtInt(approved.length)} approved win${approved.length === 1 ? '' : 's'} in view`)}
+    ${filterBar(['period', 'category', 'shift', 'role'], `${esc(period.label)} · ${fmtInt(approved.length)} approved win${approved.length === 1 ? '' : 's'} in view`)}
     ${kpiHTML}
     ${ringsHTML}
     ${metricSection}
@@ -329,6 +386,7 @@ TTS.pages.command = function renderCommand() {
       <div class="col-8">${chartHTML}</div>
       <div class="col-4">${shiftPanel}</div>
     </div>
+    ${monthPanel}
     ${showdown}
     ${qrBanner}
     <div class="grid grid--12">
@@ -367,7 +425,7 @@ TTS.pages.leaderboard = function renderLeaderboard() {
     eyebrow: `HALL OF EXCELLENCE // ${esc(period.label.toUpperCase())}`,
     tone: 'gold',
     title: 'Leaderboard',
-    desc: `Every approved win, ranked. ${cat ? 'Ordered by <strong>' + esc(cat.name) + '</strong> for this view.' : 'Ordered by <strong>Strive Points</strong> across all five categories.'} Use the filter deck to slice by shift, designation, or category.`,
+    desc: `Every approved win, ranked. ${cat ? 'Ordered by <strong>' + esc(cat.name) + '</strong> for this view.' : 'Ordered by <strong>Strive Points</strong> across all five categories.'} Use the filter deck to slice by month or season range, shift, designation, or category.`,
     actions: `<a class="btn btn--ghost" href="guide.html#scoring">${icon('bookOpen')}<span>Scoring rules</span></a><button type="button" class="btn btn--gold" data-action="open-win">${icon('plus')}<span>Log a Win</span></button>`
   });
 
@@ -440,7 +498,7 @@ TTS.pages.leaderboard = function renderLeaderboard() {
 
   return `<div class="page">
     ${hero}
-    ${filterBar(['period', 'category', 'shift', 'role'], `${fmtInt(winScope(scope, { status: 'approved' }).length)} approved wins in view`)}
+    ${filterBar(['period', 'category', 'shift', 'role'], `${esc(period.label)} · ${fmtInt(winScope(scope, { status: 'approved' }).length)} approved wins in view`)}
     ${podium}
     ${table}
     ${formula}
@@ -469,7 +527,7 @@ TTS.pages.shifts = function renderShifts() {
     eyebrow: `SHIFT ARENA // FOUR CREWS. ONE STANDARD. // ${esc(period.label.toUpperCase())}`,
     tone: 'cyan',
     title: 'Shift Arena',
-    desc: `Four shifts go head-to-head across Building 1195. ${cat ? 'This board ranks crews by <strong>' + esc(cat.name) + '</strong>.' : 'This board ranks crews by <strong>Strive Points</strong>.'} Filter by period, category, or designation.`,
+    desc: `Four shifts go head-to-head across Building 1195. ${cat ? 'This board ranks crews by <strong>' + esc(cat.name) + '</strong>.' : 'This board ranks crews by <strong>Strive Points</strong>.'} Pick the full season or any single month with Period, then filter by category or designation.`,
     actions: `<a class="btn btn--ghost" href="roster.html">${icon('users')}<span>View people</span></a><button type="button" class="btn btn--gold" data-action="open-win">${icon('plus')}<span>Log a Win</span></button>`
   });
 
@@ -642,7 +700,7 @@ TTS.pages.shifts = function renderShifts() {
 
   return `<div class="page">
     ${hero}
-    ${filterBar(['period', 'category', 'role'], 'All four shifts · ' + fmtInt(totalWins) + ' approved wins · ' + fmtInt(totalPoints) + ' pts')}
+    ${filterBar(['period', 'category', 'role'], 'All four shifts · ' + esc(period.label) + ' · ' + fmtInt(totalWins) + ' approved wins · ' + fmtInt(totalPoints) + ' pts')}
     <div class="shift-summary-strip">
       <div><span>Total shift output</span><strong>${cat ? fmtValue(cat.id, shifts.reduce((a, s) => a + s.metrics[cat.id].value, 0)) + ' ' + esc(cat.unit) : fmtInt(totalPoints) + ' pts'}</strong></div>
       <div><span>Approved wins</span><strong>${fmtInt(totalWins)}</strong></div>

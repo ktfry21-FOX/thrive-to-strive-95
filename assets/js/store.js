@@ -56,20 +56,45 @@ const SHIFT_META = {
   4: { id: 4, label: 'Shift 4', short: 'S4', color: '#dbe7f5', rgb: '219,231,245', tag: 'The closing kick' }
 };
 
-const PERIOD_ORDER = ['ytd', 'q4', 'dec', 'all'];
+const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTH_KEYS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const SEASON_PERIOD_ORDER = ['ytd', 'q4', 'all'];
+const MONTH_PERIOD_ORDER = MONTH_KEYS.slice();
+const PERIOD_ORDER = SEASON_PERIOD_ORDER.concat(MONTH_PERIOD_ORDER);
+
+function monthEndISO(monthNum) {
+  const last = new Date(SEASON, monthNum, 0).getDate();
+  return `${SEASON}-${String(monthNum).padStart(2, '0')}-${String(last).padStart(2, '0')}`;
+}
+
+/* Periods: whole-season ranges plus each calendar month of 2026.
+   A month uses a monthly pace target: the yearly target ÷ 12. */
 const PERIODS = {
-  ytd: { id: 'ytd', label: 'YTD 2026', short: 'YTD', start: '2026-01-01', end: '2026-12-31', activeMonths: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], targetFactor: 1 },
-  q4: { id: 'q4', label: 'Q4 2026', short: 'Q4', start: '2026-10-01', end: '2026-12-31', activeMonths: [9, 10, 11], targetFactor: 0.34 },
-  dec: { id: 'dec', label: 'Dec 2026', short: 'Dec', start: '2026-12-01', end: '2026-12-31', activeMonths: [11], targetFactor: 0.12 },
-  all: { id: 'all', label: 'All Time', short: 'All', start: '0000-01-01', end: '9999-12-31', activeMonths: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], targetFactor: 1 }
+  ytd: { id: 'ytd', kind: 'range', label: 'YTD 2026', short: 'YTD', start: '2026-01-01', end: '2026-12-31', activeMonths: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], targetFactor: 1 },
+  q4: { id: 'q4', kind: 'range', label: 'Q4 2026', short: 'Q4', start: '2026-10-01', end: '2026-12-31', activeMonths: [9, 10, 11], targetFactor: 0.34 },
+  all: { id: 'all', kind: 'range', label: 'All Time', short: 'All', start: '0000-01-01', end: '9999-12-31', activeMonths: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], targetFactor: 1 }
 };
+MONTH_KEYS.forEach((key, i) => {
+  const m = i + 1;
+  PERIODS[key] = {
+    id: key, kind: 'month', month: m,
+    label: `${MONTH_NAMES[i]} ${SEASON}`, short: MONTH_LABELS[i],
+    start: `${SEASON}-${String(m).padStart(2, '0')}-01`, end: monthEndISO(m),
+    activeMonths: [i], targetFactor: 1 / 12
+  };
+});
+function isMonthPeriod(periodId) { return !!(PERIODS[periodId] && PERIODS[periodId].kind === 'month'); }
+function monthPeriodId(monthNum) {
+  const n = Number(monthNum);
+  return MONTH_KEYS[Math.min(12, Math.max(1, Number.isFinite(n) ? Math.round(n) : 1)) - 1];
+}
+function currentMonthPeriodId() { return MONTH_KEYS[new Date().getMonth()]; }
 
 /* Annual targets (in each metric's own unit) and points per unit.
    Both are editable in Data Vault → Category Values & Targets. */
 const DEFAULT_TARGETS = { ot: 880, ftw: 1200, mos: 2350, moc: 1300, rzc: 10200 };
 const DEFAULT_RATES = { ot: 10, ftw: 10, mos: 5, moc: 10, rzc: 1 };
-
-const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /* ---------- small utilities ---------- */
 function clamp(n, min, max) { return Math.min(max, Math.max(min, n)); }
@@ -386,7 +411,7 @@ function monthlySeries(scope) {
   const s = Object.assign({ category: 'all', shift: 'all', role: 'all' }, scope || {});
   const emps = empIndex();
   const rows = MONTH_LABELS.map((label, m) => ({
-    m, label, value: 0, points: 0, wins: 0,
+    m, label, key: MONTH_KEYS[m], name: MONTH_NAMES[m], value: 0, points: 0, wins: 0,
     metrics: emptyMetrics()
   }));
   Store.state.wins.forEach(w => {

@@ -188,3 +188,6 @@ button.honor-podium-row:hover { border-color: rgba(255, 255, 255, 0.15); backgro
 .roll-winner b small { display: block; font-family: var(--font-body); font-size: 8.5px; font-weight: 500; color: var(--dim); }
 .roll-winner:hover strong { color: var(--gold-2); }
 .roll-empty { font-size: 10.5px; color: var(--dim); padding-left: 2px; }
+.roll-month--btn { padding: 0; border: 0; background: transparent; text-align: left; cursor: pointer; }
+.roll-month--btn:hover { color: #fff; }
+.roll-item.is-sel { border-color: rgba(255, 179, 31, 0.5); box-shadow: 0 0 0 1px rgba(255, 179, 31, 0.25); }

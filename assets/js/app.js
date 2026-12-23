@@ -87,7 +87,7 @@ const App = {
     metricId: 'ftw', metricStatus: 'all', metricSearch: '', metricPage: 1,
     queueTab: 'pending', queueSearch: '', queuePage: 1, queueSelected: new Set(),
     rosterSearch: '', rosterShift: 'all', rosterRole: 'all',
-    awardsPeriod: 'ytd', pendingImport: null, editReturnProfile: null, currentProfileId: null,
+    pendingImport: null, editReturnProfile: null, currentProfileId: null,
     cloudSnapshots: null, cloudSnapshotsError: false
   },
   chart: null,
@@ -337,14 +337,18 @@ function toggleSidebar(force) {
 /* ============================================================
    FILTER BAR
    ============================================================ */
-function filterSelect(name, label, ico, options, value) {
+function filterSelect(name, label, ico, options, value, groups) {
   const f = App.filters;
   const active = String(f[name]) !== String(DEFAULT_FILTERS[name]);
+  const optHTML = o => `<option value="${esc(o.v)}"${String(o.v) === String(value) ? ' selected' : ''}>${esc(o.l)}</option>`;
+  const optionsHTML = groups
+    ? groups.map(g => `<optgroup label="${esc(g.label)}">${g.items.map(optHTML).join('')}</optgroup>`).join('')
+    : (options || []).map(optHTML).join('');
   return `<label class="f-select${active ? ' is-active' : ''}">
     <span class="f-select__label">${icon(ico)}${label}</span>
     <span class="f-select__control">
       <select data-filter="${name}" aria-label="${label}">
-        ${options.map(o => `<option value="${esc(o.v)}"${String(o.v) === String(value) ? ' selected' : ''}>${esc(o.l)}</option>`).join('')}
+        ${optionsHTML}
       </select>
       ${icon('chevronDown', 'f-select__chev')}
     </span>
@@ -355,7 +359,10 @@ function filterBar(keys, summary) {
   const f = App.filters;
   const parts = [];
   if (keys.includes('period')) {
-    parts.push(filterSelect('period', 'Period', 'calendar', PERIOD_ORDER.map(id => ({ v: id, l: PERIODS[id].label })), f.period));
+    parts.push(filterSelect('period', 'Period', 'calendar', [], f.period, [
+      { label: 'Season', items: SEASON_PERIOD_ORDER.map(id => ({ v: id, l: PERIODS[id].label })) },
+      { label: 'Month (2026)', items: MONTH_PERIOD_ORDER.map(id => ({ v: id, l: PERIODS[id].label })) }
+    ]));
   }
   if (keys.includes('category')) {
     parts.push(filterSelect('category', 'Category', 'target', [{ v: 'all', l: 'All Categories' }].concat(CATEGORY_ORDER.map(id => ({ v: id, l: CATEGORIES[id].name }))), f.category));
@@ -1343,6 +1350,16 @@ Object.assign(TTS.actions, {
     saveFilters();
     App.local.queueSelected.clear();
     App.local.queuePage = 1;
+    renderPage({ preserve: true });
+  },
+  'pick-period': el => {
+    const p = el.dataset.period;
+    if (!PERIODS[p]) return;
+    App.filters.period = p;
+    saveFilters();
+    App.local.queueSelected.clear();
+    App.local.queuePage = 1;
+    App.local.metricPage = 1;
     renderPage({ preserve: true });
   },
   'reset-filters': () => {

@@ -221,6 +221,7 @@
   cursor: pointer; text-overflow: ellipsis; min-width: 0;
 }
 .f-select select option { background: #0b1b2d; color: #fff; }
+.f-select select optgroup { background: #0b1b2d; color: var(--gold); font-family: var(--font-body); font-weight: 700; }
 .f-select__chev { position: absolute; right: 0; width: 13px; height: 13px; color: var(--muted); pointer-events: none; }
 .f-select.is-active { border-color: rgba(255,179,31, 0.45); background: rgba(255,179,31, 0.07); }
 .f-select.is-active .f-select__label { color: var(--gold); }

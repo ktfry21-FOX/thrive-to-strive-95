@@ -94,6 +94,25 @@ th.col-metric.is-sel { color: var(--gold) !important; }
 .table-foot { display: flex; justify-content: space-between; align-items: center; gap: 8px 14px; flex-wrap: wrap; padding: 12px 20px; border-top: 1px solid var(--line); font-size: 11px; line-height: 1.5; color: var(--dim); }
 .table-foot span { display: inline-flex; align-items: center; gap: 6px; }
 .table-foot .icon { width: 13px; height: 13px; flex: none; }
+
+/* ---------- month by month tracker ---------- */
+.month-panel .section-head { padding: 18px 20px 0; margin-bottom: 0; }
+.month-panel .month-meta { margin: 0; padding: 9px 20px 12px; max-width: none; border-bottom: 1px solid var(--line); }
+.month-panel .month-meta .icon { width: 13px; height: 13px; vertical-align: -2px; color: var(--gold); }
+.month-table { min-width: 760px; }
+.month-row { transition: background 0.15s; }
+.month-row:hover { background: rgba(255, 179, 31, 0.035); }
+.month-row.is-sel td { background: rgba(255, 179, 31, 0.055); }
+.month-row.is-sel td:first-child { box-shadow: inset 3px 0 0 var(--gold); }
+.month-pick { display: inline-flex; align-items: center; gap: 8px; padding: 0; border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; }
+.month-pick strong { font-family: var(--font-display); font-size: 12.5px; font-weight: 600; letter-spacing: 0.02em; color: #fff; }
+.month-pick small { font-size: 10px; color: var(--dim); }
+.month-pick:hover strong, .month-row.is-sel .month-pick strong, .month-row.is-current .month-pick strong { color: var(--gold-2); }
+.month-now { display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 999px; border: 1px solid rgba(255, 179, 31, 0.35); background: rgba(255, 179, 31, 0.1); color: var(--gold-2); font-family: var(--font-display); font-size: 8.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; }
+.month-total td { border-top: 1px solid var(--line); border-bottom: 0 !important; background: rgba(255, 255, 255, 0.025); font-family: var(--font-display); font-size: 12px; }
+.month-total td strong { color: #fff; font-family: var(--font-display); font-size: 12.5px; letter-spacing: 0.04em; }
+.month-total .col-metric { color: var(--text-2); }
+.month-total .td-points strong { font-size: 14.5px; }
 .formula-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
 .formula-item { display: flex; align-items: center; gap: 9px; padding: 10px 12px; border-radius: 13px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.022); min-width: 0; }
 .formula-item__ico { width: 32px; height: 32px; flex: none; border-radius: 9px; display: grid; place-items: center; background: rgba(var(--c-rgb), 0.11); border: 1px solid rgba(var(--c-rgb), 0.24); color: var(--c); }

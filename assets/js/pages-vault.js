@@ -60,7 +60,10 @@ TTS.pages.metrics = function renderMetrics() {
   /* Vault hero */
   const C = 2 * Math.PI * 52;
   const offset = C * (1 - progress / 100);
-  const periodWord = (scope.period === 'ytd' || scope.period === 'all') ? 'season target' : period.short + ' target';
+  const periodWord = (scope.period === 'ytd' || scope.period === 'all') ? 'season target' : period.kind === 'month' ? period.short + ' pace target' : period.short + ' target';
+  const targetCaption = period.kind === 'month'
+    ? `${period.label} pace target: ${fmtValue(metricId, target)} ${cat.unit} (yearly ÷ 12)`
+    : `${period.label} target: ${fmtValue(metricId, target)} ${cat.unit}`;
   const vaultHero = `<section class="panel vault-hero" style="--c:${cat.color};--c-rgb:${cat.rgb};--i:0">
     <span class="vault-hero__wash" aria-hidden="true"></span>
     <div class="vault-hero__grid">
@@ -87,7 +90,7 @@ TTS.pages.metrics = function renderMetrics() {
           </svg>
           <div class="gauge__center"><strong>${Math.round(progress)}%</strong><span>of target</span></div>
         </div>
-        <small class="vault-gauge__caption">${esc(period.label)} target: ${fmtValue(metricId, target)} ${esc(cat.unit)}</small>
+        <small class="vault-gauge__caption">${esc(targetCaption)}</small>
       </div>
     </div>
     <div class="vault-stats">
@@ -182,7 +185,7 @@ TTS.pages.metrics = function renderMetrics() {
 
   return `<div class="page">
     ${hero}
-    ${filterBar(['period', 'shift', 'role'], `${fmtInt(approved.length)} approved ${esc(cat.short)} win${approved.length === 1 ? '' : 's'} · ${fmtInt(m.points)} pts in view`)}
+    ${filterBar(['period', 'shift', 'role'], `${esc(period.label)} · ${fmtInt(approved.length)} approved ${esc(cat.short)} win${approved.length === 1 ? '' : 's'} · ${fmtInt(m.points)} pts in view`)}
     ${tabs}
     ${vaultHero}
     <div class="grid grid--12">
@@ -349,7 +352,7 @@ TTS.pages.review = function renderReview() {
 
   return `<div class="page">
     ${hero}
-    ${filterBar(['period', 'category', 'shift', 'role'], `${fmtInt(allEntries.length)} entr${allEntries.length === 1 ? 'y' : 'ies'} in view · ${pending.length} awaiting my call`)}
+    ${filterBar(['period', 'category', 'shift', 'role'], `${esc(period.label)} · ${fmtInt(allEntries.length)} entr${allEntries.length === 1 ? 'y' : 'ies'} in view · ${pending.length} awaiting my call`)}
     ${qrCardHTML()}
     ${stats}
     ${queuePanel}
@@ -461,27 +464,31 @@ TTS.pages.roster = function renderRoster() {
    HALL OF FAME
    ============================================================ */
 TTS.pages.awards = function renderAwards() {
-  let periodId = App.local.awardsPeriod;
-  if (!['ytd', 'q4', 'dec'].includes(periodId)) periodId = 'ytd';
+  const scope = getScope({ category: 'all', shift: 'all', role: 'all' });
+  const periodId = scope.period;
   const period = PERIODS[periodId];
-  const scope = { period: periodId, category: 'all', shift: 'all', role: 'all' };
   const emps = empIndex();
   const approved = winScope(scope, { status: 'approved' });
   const lb = buildLeaderboard(scope);
   const champion = lb[0] && lb[0].points > 0 ? lb[0] : null;
   const runnerUp = lb[1] && lb[1].points > 0 ? lb[1] : null;
   const third = lb[2] && lb[2].points > 0 ? lb[2] : null;
-  const championLabel = periodId === 'ytd' ? '2026 Season Champion' : periodId === 'q4' ? 'Q4 2026 Champion' : 'December 2026 Champion';
+  const championLabel = periodId === 'ytd' ? '2026 Season Champion'
+    : periodId === 'all' ? 'All-Time Champion'
+    : periodId === 'q4' ? 'Q4 2026 Champion'
+    : `${period.label} Champion`;
+  const championLine = periodId === 'ytd' ? 'The neon standard of Building 1195 for the 2026 season.'
+    : periodId === 'all' ? 'The all-time standard of Building 1195 across every metric and shift.'
+    : periodId === 'q4' ? 'Owned the fourth quarter across every metric and shift.'
+    : `Owned ${period.label} across every metric and shift.`;
   const activePeople = lb.filter(r => r.wins > 0).length;
 
   const hero = pageHero({
     eyebrow: 'HALL OF FAME // LEGENDS OF BUILDING 1195',
     tone: 'gold',
     title: 'Hall of Fame',
-    desc: 'Champions are earned on the floor and confirmed by approved wins. Pick a period to crown the overall champion, category leaders, role MVPs, and the top shift.',
-    actions: `<div class="seg-tabs seg-tabs--gold" role="tablist" aria-label="Honors period">
-      ${['ytd', 'q4', 'dec'].map(id => `<button type="button" role="tab" aria-selected="${periodId === id}" class="seg-tab${periodId === id ? ' is-active' : ''}" data-action="awards-period" data-period="${id}">${esc(PERIODS[id].label)}</button>`).join('')}
-    </div>`
+    desc: 'Champions are earned on the floor and confirmed by approved wins. Pick the full season, a quarter, or any single month to crown the overall champion, category leaders, role MVPs, and the top shift.',
+    actions: `<button type="button" class="btn btn--gold" data-action="open-win">${icon('plus')}<span>Log a Win</span></button>`
   });
 
   /* Champion showcase + podium */
@@ -497,7 +504,7 @@ TTS.pages.awards = function renderAwards() {
         <div class="honor-champion__id">
           <h2>${esc(e.name)}</h2>
           <div class="badge-row">${roleBadge(e.role)}${shiftChip(e.shift)}</div>
-          <p>${periodId === 'ytd' ? 'The neon standard of Building 1195 for the 2026 season.' : periodId === 'q4' ? 'Owned the fourth quarter across every metric and shift.' : 'Closed December on top of Building 1195.'}</p>
+          <p>${esc(championLine)}</p>
         </div>
       </div>
       <div class="honor-champion__score"><strong>${fmtInt(champion.points)}</strong><span>Strive Points</span><small>${champion.wins} approved win${champion.wins === 1 ? '' : 's'}${runnerUp ? ' · +' + fmtInt(champion.points - runnerUp.points) + ' ahead' : ''}</small></div>
@@ -510,7 +517,7 @@ TTS.pages.awards = function renderAwards() {
       </div>
     </section>`;
   } else {
-    championHTML = `<section class="panel honor-champion honor-champion--empty"><div class="honor-champion__top"><span class="eyebrow eyebrow--gold">${icon('crown')}${esc(championLabel)}</span></div>${emptyState('trophy', 'No champion yet', 'Verify a win in this period to crown the first champion.')}</section>`;
+    championHTML = `<section class="panel honor-champion honor-champion--empty"><div class="honor-champion__top"><span class="eyebrow eyebrow--gold">${icon('crown')}${esc(championLabel)}</span></div>${emptyState('trophy', 'No champion yet', 'Approve a win in this period to crown the first champion.')}</section>`;
   }
 
   const podiumRows = [
@@ -603,14 +610,14 @@ TTS.pages.awards = function renderAwards() {
     });
     const rows = [...totals.values()].filter(r => emps[r.employeeId]).map(r => Object.assign({ employee: emps[r.employeeId] }, r));
     rows.sort((a, b) => b.points - a.points || b.wins - a.wins || a.employee.name.localeCompare(b.employee.name));
-    return { m, label, top: rows[0] || null };
+    return { m, key: MONTH_KEYS[m], label, top: rows[0] || null };
   });
   const inPeriodMonths = period.activeMonths;
   const roll = `<section class="panel honor-roll">
     ${sectionHead('MONTH BY MONTH', '2026 Roll of Honor', `<span class="head-hint">${icon('calendar')}Each month’s points leader</span>`)}
     <div class="honor-roll__grid">
-      ${monthRows.map(row => `<div class="roll-item${inPeriodMonths.includes(row.m) ? ' is-in' : ''}">
-        <span class="roll-month">${row.label}<small>2026</small></span>
+      ${monthRows.map(row => `<div class="roll-item${inPeriodMonths.includes(row.m) ? ' is-in' : ''}${periodId === row.key ? ' is-sel' : ''}">
+        <button type="button" class="roll-month roll-month--btn" data-action="pick-period" data-period="${row.key}" title="Track ${row.label} 2026 on the boards">${row.label}<small>2026</small></button>
         ${row.top ? `<button type="button" class="roll-winner" data-action="open-profile" data-id="${esc(row.top.employee.id)}">
             ${avatar(row.top.employee, 'xs')}
             <span><strong>${esc(shortName(row.top.employee.name))}</strong><small>${row.top.wins} win${row.top.wins === 1 ? '' : 's'}</small></span>
@@ -622,6 +629,7 @@ TTS.pages.awards = function renderAwards() {
 
   return `<div class="page">
     ${hero}
+    ${filterBar(['period'], `${esc(period.label)} · ${fmtInt(approved.length)} approved wins · ${activePeople} ${activePeople === 1 ? 'person' : 'people'} scored`)}
     <div class="grid grid--12 honors-top">
       <div class="col-7">${championHTML}</div>
       <div class="col-5">${podiumPanel}</div>
@@ -716,13 +724,6 @@ Object.assign(TTS.actions, {
     App.local.rosterShift = 'all';
     App.local.rosterRole = 'all';
     renderPage({ preserve: true });
-  },
-  'awards-period': el => {
-    const p = el.dataset.period;
-    if (['ytd', 'q4', 'dec'].includes(p)) {
-      App.local.awardsPeriod = p;
-      renderPage({ preserve: true });
-    }
   }
 });
 

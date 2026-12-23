@@ -12,6 +12,8 @@ No build step, no framework. Fonts, icons, and artwork are local files. The trac
 - **Inbox & QR:** share the QR code (copy link, download PNG, print a poster), tap **Check for new**, then **Approve** or **Return** each win. QR wins carry a **via QR** tag.
 - **QR intake:** the code opens `submit.html`. Anyone can enter a name, pick a shift, choose one or more categories with quantities, add a note, and send. No login. Each send becomes a pending win for my call. An unknown name joins People as a Technician on the submitted shift.
 - **Category Values & Targets:** in **Data Vault → Category Values & Targets** I set points per unit (1–1000, whole numbers) and the annual target for each category. Every saved win recalculates at once, and every board, ring, and target bar updates. Defaults are one click away.
+- **Track by month:** in the Period list on any board choose a season range (YTD 2026, Q4 2026, All Time) or any month from January 2026 to December 2026. A month counts only approved wins dated in that month. The Momentum Curve keeps all 12 months in view and highlights the selected month, and targets show the monthly pace (yearly target ÷ 12).
+- **Month by Month table:** on My Tracker, each month of 2026 shows approved wins, every category total, and Strive Points, plus the season total and peak month. Click a month to track it on every board.
 - **Graphs and comparisons stay:** Momentum Curve, Season Target Rings, Shift Showdown, Shift Radar, Leaderboard, Shift Arena, Hall of Fame.
 - **Hall of Fame, Metrics Vault, People:** champions and legends, per-category ledgers, and everyone I track by shift and designation.
 
@@ -23,7 +25,7 @@ No build step, no framework. Fonts, icons, and artwork are local files. The trac
 - **Email limit:** Supabase's built-in email service allows 2 sign-in emails per hour for the whole project. If the lock screen shows "Too many sign-in emails were requested", wait and try again. A custom SMTP provider in Supabase (Authentication → SMTP) removes this limit.
 - **No browser save:** tracker data is never written to `localStorage` or `sessionStorage`. Only the login session (`tts95.session.v1`, localStorage) and tab-only filter choices (`tts95.filters`, sessionStorage) are kept on the device.
 - **Roster:** the workspace starts empty — no pre-filled names.
-- **Backups:** JSON backup download, CSV export (includes a Source column: Manual or QR), and JSON import (replaces the cloud workspace after a confirmation). **Clear all data** wipes the cloud workspace back to an empty tracker.
+- **Backups:** JSON backup download, CSV export (includes Source: Manual or QR, and a Month column such as 2026-03), and JSON import (replaces the cloud workspace after a confirmation). **Clear all data** wipes the cloud workspace back to an empty tracker.
 
 ## Security and Row Level Security
 
@@ -54,15 +56,15 @@ Only **approved** wins count toward points, rankings, targets, and honors. Wins 
 
 | File | Page | What it does |
 | --- | --- | --- |
-| `index.html` | My Tracker | Hero with quick-log chips, KPIs, target rings, monthly chart, Shift Showdown, Metric Pulse, QR strip, People preview, Inbox preview, activity |
+| `index.html` | My Tracker | Hero with quick-log chips, KPIs, target rings, Momentum Curve, Month by Month table, Shift Showdown, Metric Pulse, QR strip, People preview, Inbox preview, activity |
 | `leaderboard.html` | Leaderboard | Podium and full ranking table |
 | `shifts.html` | Shift Arena | Big Board, Shift Radar, shift cards, category-by-category bars, shift matrix |
 | `metrics.html` | Metrics Vault | Totals, targets, monthly pulse, and ledger by category |
 | `review.html` | Inbox & QR | QR share panel, Check for new, Approve or Return, stats |
 | `roster.html` | People | Everyone I track, by shift and designation (starts empty) |
-| `awards.html` | Hall of Fame | Champions, category leaders, role MVPs, top shift |
+| `awards.html` | Hall of Fame | Champions, category leaders, role MVPs, top shift, Roll of Honor (follows the Period list, including any month) |
 | `data.html` | Data Vault & Cloud | Cloud store, master account, Category Values & Targets, snapshots, JSON/CSV export, import, activity |
-| `guide.html` | Field Guide | Win loop, category values, QR intake, approvals, JSON backups, cloud + master login, FAQ |
+| `guide.html` | Field Guide | Win loop, track by month, category values, QR intake, approvals, JSON backups, cloud + master login, FAQ |
 | `submit.html` | Send a Win (public) | QR landing page: anyone can send one or more completed categories. No login. Insert-only. |
 
 Designations are exactly **Technician**, **Tech Specialist**, **Team Lead**, and **Designate**. Shifts are **Shift 1–4**. All nine tracker pages sit behind the master login gate; `submit.html` is public on purpose.
@@ -75,7 +77,7 @@ Designations are exactly **Technician**, **Tech Specialist**, **Team Lead**, and
 - `manifest.webmanifest` + `sw.js` make the app installable. Use **Add to Home Screen** in the sidebar:
   - Android / Chrome / Edge: the browser install prompt opens when available; otherwise use the browser menu and choose **Install app** or **Add to Home screen**.
   - iPhone / iPad: tap **Share**, then **Add to Home Screen**.
-- `sw.js` caches the app shell (`tts95-shell-v13`). It serves fresh files when online and falls back to the cache when offline. Tracker data and sign-in need a connection to Supabase.
+- `sw.js` caches the app shell (`tts95-shell-v14`). It serves fresh files when online and falls back to the cache when offline. Tracker data and sign-in need a connection to Supabase.
 
 ## Run locally
 

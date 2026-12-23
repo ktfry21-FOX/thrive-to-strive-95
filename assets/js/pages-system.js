@@ -161,7 +161,7 @@ TTS.pages.data = function renderData() {
       <div class="backup-tile">
         <span class="backup-tile__ico" style="--c:#22e4ff;--c-rgb:34,228,255">${icon('barChart')}</span>
         <h3>Export wins for Excel</h3>
-        <p>A spreadsheet-ready CSV of every entry with person, shift, designation, category, quantity, points, status, source, and note.</p>
+        <p>A spreadsheet-ready CSV of every entry with date, month, person, shift, designation, category, quantity, points, status, source, and note.</p>
         <button type="button" class="btn btn--ghost btn--sm" data-action="export-csv">${icon('download')}<span>Download wins (.csv)</span></button>
       </div>
       <div class="backup-tile">
@@ -180,7 +180,7 @@ TTS.pages.data = function renderData() {
   /* Category values & targets */
   const valuesPanel = `<section class="panel targets-panel values-panel" id="values">
     ${sectionHead('WHAT EACH CATEGORY IS WORTH', 'Category Values &amp; Targets', `<span class="head-hint">${icon('sliders')}Points per unit · annual targets</span>`)}
-    <p class="chart-meta">Set what one unit of each category is worth in Strive Points, and the annual target in its own unit. When I change a value, every win recalculates with the new value. Smaller periods scale targets automatically (Q4 uses 34%, December uses 12%).</p>
+    <p class="chart-meta">Set what one unit of each category is worth in Strive Points, and the yearly target in its own unit. Every board and chart can show the full year, a quarter, or any single month. In a month view the target is the monthly pace: the yearly target ÷ 12. Q4 uses 34% of the yearly target. When I change a value, every win recalculates with the new value.</p>
     <form id="targetsForm" class="targets-form values-form" novalidate autocomplete="off">
       ${CATEGORY_ORDER.map(id => {
         const c2 = CATEGORIES[id];
@@ -259,14 +259,14 @@ function exportWinsCSV() {
     const e = emps[w.employeeId];
     const c = CATEGORIES[w.categoryId];
     return [
-      w.id, w.date, e ? e.name : '', e ? e.role : '', e ? 'Shift ' + e.shift : '',
+      w.id, w.date, w.date ? w.date.slice(0, 7) : '', e ? e.name : '', e ? e.role : '', e ? 'Shift ' + e.shift : '',
       c ? c.name : '', c ? c.short : '', w.value, c ? c.unit : '', w.points,
       STATUS_META[w.status] ? STATUS_META[w.status].label : w.status,
       w.source === 'qr' ? 'QR' : 'Manual',
       w.note || '', w.createdAt || '', w.reviewedAt || ''
     ];
   });
-  const header = ['Win ID', 'Date', 'Person', 'Designation', 'Shift', 'Category', 'Category Short', 'Quantity', 'Unit', 'Strive Points', 'Status', 'Source', 'Win Note', 'Submitted At', 'Reviewed At'];
+  const header = ['Win ID', 'Date', 'Month', 'Person', 'Designation', 'Shift', 'Category', 'Category Short', 'Quantity', 'Unit', 'Strive Points', 'Status', 'Source', 'Win Note', 'Submitted At', 'Reviewed At'];
   const csv = '\uFEFF' + [header].concat(rows).map(r => r.map(csvEscape).join(',')).join('\r\n');
   downloadBlob(`TTS95-Wins-${TODAY_ISO}.csv`, csv, 'text/csv;charset=utf-8');
   toast(`Wins exported · ${rows.length} entries ready for Excel`, { type: 'success', icon: 'barChart' });
@@ -571,12 +571,13 @@ TTS.pages.guide = function renderGuide() {
     eyebrow: 'FIELD GUIDE // HOW MY TRACKER WORKS',
     tone: 'gold',
     title: 'Field Guide',
-    desc: 'How I log wins, approve QR submissions, change what each category is worth, and keep my tracker safe in Supabase. Everything I need in one place.',
+    desc: 'How I log wins, approve QR submissions, change what each category is worth, track any single month, and keep my tracker safe in Supabase. Everything I need in one place.',
     actions: `<button type="button" class="btn btn--gold" data-action="open-win">${icon('bolt')}<span>Log a Win</span></button><a class="btn btn--ghost" href="review.html#qr">${icon('inbox')}<span>QR &amp; Inbox</span></a>`
   });
 
   const nav = `<nav class="guide-nav" aria-label="Guide sections">
     <a href="#loop">${icon('compass')}The win loop</a>
+    <a href="#monthly">${icon('calendar')}Track by month</a>
     <a href="#scoring">${icon('target')}Category values</a>
     <a href="#designations">${icon('users')}Shifts &amp; designations</a>
     <a href="#qr">${icon('inbox')}QR intake</a>
@@ -592,7 +593,27 @@ TTS.pages.guide = function renderGuide() {
       <article class="panel guide-step" style="--c:#ffb31f;--c-rgb:255,179,31"><span class="guide-step__num">01</span><span class="guide-step__ico">${icon('bolt')}</span><h3>Log</h3><p>Tap <strong>Log a Win</strong> in the top bar, or use the quick-log chips on <a href="index.html">My Tracker</a>. Pick who did it, the category, quantity, and date. Add a short note so I remember what happened. Wins I log by hand count as soon as I save them.</p></article>
       <article class="panel guide-step" style="--c:#ff7a2f;--c-rgb:255,122,47"><span class="guide-step__num">02</span><span class="guide-step__ico">${icon('inbox')}</span><h3>Collect</h3><p>People scan the QR code and send wins in without a login. Submissions wait as pending wins in <a href="review.html">Inbox &amp; QR</a>. Tap <strong>Check for new</strong> there, or just open the app, and they arrive for my call.</p></article>
       <article class="panel guide-step" style="--c:#22e4ff;--c-rgb:34,228,255"><span class="guide-step__num">03</span><span class="guide-step__ico">${icon('trophy')}</span><h3>Approve</h3><p>I approve a win to count it, or return it when the details are thin. Approved wins add Strive Points using my category values, and every board updates on every device I sign in on.</p></article>
-      <article class="panel guide-step" style="--c:#dbe7f5;--c-rgb:219,231,245"><span class="guide-step__num">04</span><span class="guide-step__ico">${icon('award')}</span><h3>Compare</h3><p>Graphs and comparisons stay: Momentum Curve, Season Target Rings, Shift Showdown, the Shift Radar, the <a href="leaderboard.html">Leaderboard</a>, and the <a href="awards.html">Hall of Fame</a>. Slice them by period, category, shift, or designation.</p></article>
+      <article class="panel guide-step" style="--c:#dbe7f5;--c-rgb:219,231,245"><span class="guide-step__num">04</span><span class="guide-step__ico">${icon('award')}</span><h3>Compare</h3><p>Graphs and comparisons stay: Momentum Curve, Season Target Rings, Shift Showdown, the Shift Radar, the <a href="leaderboard.html">Leaderboard</a>, and the <a href="awards.html">Hall of Fame</a>. Slice them by period (any single month or the whole season), category, shift, or designation.</p></article>
+    </div>
+  </section>`;
+
+  const monthly = `<section class="guide-section" id="monthly">
+    ${sectionHead('ONE MONTH AT A TIME', 'Track by Month', `<span class="head-hint">${icon('calendar')}Any month of 2026 on every board</span>`)}
+    <div class="panel guide-verify">
+      <div class="guide-verify__statuses">
+        <div class="guide-status guide-status--approved"><span>${icon('calendar')}</span><div><strong>1 · Pick a month</strong><p>Open the Filter Deck on <a href="index.html">My Tracker</a>, <a href="leaderboard.html">Leaderboard</a>, <a href="shifts.html">Shift Arena</a>, <a href="metrics.html">Metrics Vault</a>, <a href="review.html">Inbox &amp; QR</a>, or <a href="awards.html">Hall of Fame</a>. In <strong>Period</strong>, choose any month from January 2026 to December 2026. Or click a month in the Month by Month table on My Tracker.</p></div></div>
+        <div class="guide-status guide-status--pending"><span>${icon('barChart')}</span><div><strong>2 · Every board follows the month</strong><p>KPIs, target rings, the Leaderboard, Shift Arena, Metrics Vault, the inbox, and Hall of Fame all count only approved wins dated in that month. The Momentum Curve keeps all twelve months in view and highlights the month I pick, so I can compare it with the rest of the season.</p></div></div>
+        <div class="guide-status guide-status--approved"><span>${icon('target')}</span><div><strong>3 · Monthly pace targets</strong><p>In a month view, targets show the monthly pace: my yearly target ÷ 12 for each category. Q4 keeps its 34% target, and YTD 2026 uses the full yearly target.</p></div></div>
+      </div>
+      <div class="guide-verify__rules">
+        <span class="section-kicker">GOOD TO KNOW</span>
+        <ul>
+          <li><strong>Month by Month table.</strong> My Tracker shows each month of 2026 with approved wins, every category total, and Strive Points, plus the season total and my peak month. Click any month to focus it.</li>
+          <li><strong>Wins land in the month of their date.</strong> A win counts in the month shown on the entry, not the day I approved it.</li>
+          <li><strong>Excel exports keep the month.</strong> Download wins (.csv) in Data Vault includes a Month column (for example 2026-03), so a spreadsheet can group and total by month.</li>
+          <li><strong>Back to the whole season.</strong> Choose YTD 2026 in the Period list, or press Reset in the Filter Deck, to see the full year again.</li>
+        </ul>
+      </div>
     </div>
   </section>`;
 
@@ -736,7 +757,8 @@ TTS.pages.guide = function renderGuide() {
     ['How do I back up my data?', 'Open Data Vault and click Download backup. Keep the JSON file on a USB drive, a shared folder, or your own cloud storage. CSV export is there for Excel. Import a backup to restore it into the cloud workspace; every signed-in device then sees the restored data.'],
     ['Can I change people, shifts, or designations?', 'Yes. Open People to add a person, or open any profile and choose Edit. Wins and history stay attached when I edit a person. An unknown name from a QR submission is added automatically as a Technician on the submitted shift.'],
     ['Can I fix an entry after I approve it?', 'Approve and Return choices can be undone from the toast right after I click them. If an entry needs a correction after that, log a corrected entry. Ask the master account holder to restore an older JSON backup if a larger rollback is needed. Check quantities against the source before approving.'],
-    ['How do I change what each category is worth?', 'Open Data Vault → Category Values & Targets. Set points per unit and the annual target for each category, then click Save values. Every saved win recalculates at once, and every board, ring, and target bar updates. Defaults are one click away.'],
+    ['How do I change what each category is worth?', 'Open Data Vault → Category Values & Targets. Set points per unit and the annual target for each category, then click Save values. Every saved win recalculates at once, and every board, ring, and target bar updates. When I track a single month, the target is the yearly target ÷ 12. Defaults are one click away.'],
+    ['Can I track a single month?', 'Yes. Open Period in the Filter Deck on any board and pick a month from January 2026 to December 2026. You can also click a month in the Month by Month table on My Tracker. Every board then uses only approved wins dated in that month, and the Momentum Curve highlights that month inside the full season. Pick YTD 2026 or press Reset to return to the full year.'],
     ['Why does the Shift Arena ignore my shift filter?', 'The arena compares all four shifts. If it applied your shift filter, only one crew would appear. The Big Board still follows the Category filter, and the category-by-category bars and Shift Radar always show all five categories.'],
     ['What does Clear all data do?', 'It removes every person, win, category value change, target change, and activity entry from the cloud workspace and pushes the empty tracker to every device. It cannot be undone. Download a JSON backup first if I may need the records.'],
     ['How does the QR code work?', 'The QR code opens the submit page for this site. People scan it, enter their name and shift, pick one or more categories with quantities, and send. No login is needed, and the public page can only send, never read. I tap Check for new in Inbox & QR, or simply open the app, and each submission waits as a pending win marked via QR until I approve or return it.']
@@ -759,6 +781,7 @@ TTS.pages.guide = function renderGuide() {
     ${hero}
     ${nav}
     ${loop}
+    ${monthly}
     ${scoring}
     ${designations}
     ${qr}
