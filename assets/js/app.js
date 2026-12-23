@@ -1608,7 +1608,21 @@ function registerServiceWorker() {
     navigator.serviceWorker.register('sw.js').catch(() => { /* offline cache is optional */ });
   });
 }
+/* Delete tracker data left in this browser by the old HTML version. The app is
+   cloud-only now: the login session is the only tts95 key allowed in localStorage. */
+function cleanLegacyLocalData() {
+  try {
+    const keep = 'tts95.session.v1';
+    const drop = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.indexOf('tts95.') === 0 && k !== keep) drop.push(k);
+    }
+    drop.forEach(k => { try { localStorage.removeItem(k); } catch (e) { /* ignore */ } });
+  } catch (e) { /* storage can be blocked; sign-in still works */ }
+}
 function initApp() {
+  cleanLegacyLocalData();
   renderShell();
   bindGlobalEvents();
   registerServiceWorker();

@@ -1,5 +1,5 @@
 /* Thrive To Strive 95 — service worker: offline shell + installable app */
-const CACHE = 'tts95-shell-v7';
+const CACHE = 'tts95-shell-v8';
 const SHELL = [
   './',
   './index.html',

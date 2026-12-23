@@ -80,6 +80,6 @@ Check these before you push:
 - Lock screen appears; wrong password shows a clear message; **Email me a sign-in link** reports that the link was sent.
 - After sign-in, the roster is empty (0 teammates) and all nine pages render with empty states and no errors.
 - Add a teammate, record a win for each metric (1 flow-to-work = 10 pts, 2 overtime days = 20 pts, 5 work orders = 25 pts, 3 completed maintenance orders = 30 pts, 100 RedZone comments = 100 pts), verify in the Review Queue, then reload the page: the data comes back from Supabase.
-- DevTools → Application → Local Storage holds only `tts95.session.v1`; no `tts95.v3` tracker key exists.
+- DevTools → Application → Local Storage holds only `tts95.session.v1`; old `tts95.v3` (and other legacy `tts95.*`) tracker keys are deleted on start-up.
 - Data Vault: Download backup, Import backup, Cloud snapshot (appears in Recent snapshots), Reload from cloud, Clear all data (roster returns to 0).
 - Change `manifest.webmanifest` icons only if you replace the mascot art.

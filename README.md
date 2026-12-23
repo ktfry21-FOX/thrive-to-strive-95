@@ -12,7 +12,7 @@ No build step, no framework. Fonts, icons, and artwork are local files. The trac
 - **Sign-in:** email + password, or **Email me a sign-in link** (one-time magic link). First sign-in uses the link; set the master password in **Data Vault → Master Account** after that.
 - **Storage:** all tracker data is one JSON document in Supabase table `tts95_state`, row `id = 'building-1195'`. Every change auto-saves about one second after it happens. Data Vault has **Save to cloud now**, **Reload from cloud**, and **Cloud snapshot** (`tts95_snapshots`, append-only).
 - **Email limit:** Supabase's built-in email service allows only 2 sign-in emails per hour for the whole project. If the lock screen shows "Too many sign-in emails were requested", wait a few minutes (up to an hour) and try again. A custom SMTP provider in Supabase (Authentication → SMTP) removes this limit.
-- **No browser save:** tracker data is never written to `localStorage` or `sessionStorage`. Only the login session (`tts95.session.v1`, localStorage) and tab-only filter choices (`tts95.filters`, sessionStorage) are kept on the device.
+- **No browser save:** tracker data is never written to `localStorage` or `sessionStorage`. Only the login session (`tts95.session.v1`, localStorage) and tab-only filter choices (`tts95.filters`, sessionStorage) are kept on the device. On start-up the app deletes old `tts95.*` keys left in `localStorage` by the previous HTML version (for example `tts95.v3`).
 - **Security:** Row Level Security on both tables allows only the signed-in master account (JWT email `ktfry21@gmail.com`). Any other signed-in account sees no rows and cannot write. The public publishable key (`sb_publishable_…`) alone is refused (401). Never put a `service_role` or secret key in the app.
 - **Roster:** the workspace starts empty — no pre-filled names. Add teammates on the Team Roster page.
 - **Backups:** JSON backup download, CSV export, and JSON import (replaces the cloud workspace after a confirmation). Import accepts Thrive To Strive 95 JSON v3 backups; older AURUM backups are rejected with a clear message. **Clear all data** wipes the cloud workspace back to an empty roster.
@@ -61,7 +61,7 @@ Designations are exactly **Technician**, **Tech Specialist**, **Team Lead**, and
 - `manifest.webmanifest` + `sw.js` make the app installable. Use **Add to Home Screen** in the sidebar:
   - Android / Chrome / Edge: the browser install prompt opens when available; otherwise use the browser menu and choose **Install app** or **Add to Home screen**.
   - iPhone / iPad: tap **Share**, then **Add to Home Screen**.
-- `sw.js` caches the app shell (`tts95-shell-v7`). It serves fresh files when online and falls back to the cache when offline. Tracker data and sign-in need a connection to Supabase.
+- `sw.js` caches the app shell (`tts95-shell-v8`). It serves fresh files when online and falls back to the cache when offline. Tracker data and sign-in need a connection to Supabase.
 
 ## Run locally
 
