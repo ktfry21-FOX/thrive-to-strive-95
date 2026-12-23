@@ -1,0 +1,29 @@
+name: sync-app
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download tarball
+        run: |
+          curl -fsSL -o /tmp/app.tar.gz "https://tmpfiles.org/dl/1798034791.91eff53dcbc14456/wDAB4USHGb7a/app-upload.tar.gz"
+          echo "9383484be9a575f340e85cf055ce53f7df9b37f980623af2e0307dc74b3c738b  /tmp/app.tar.gz" | sha256sum -c -
+      - name: Extract and sync
+        run: |
+          mkdir -p /tmp/imported
+          tar -xzf /tmp/app.tar.gz -C /tmp/imported
+          rsync -a --delete --exclude '.git' --exclude '.github' /tmp/imported/ ./
+      - name: Commit and push
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git commit -m "Track by month: month periods, Month by Month table, monthly pace targets, awards period, CSV month column"
+          git push origin HEAD:main
