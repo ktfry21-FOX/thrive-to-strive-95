@@ -71,7 +71,7 @@ TTS.pages.metrics = function renderMetrics() {
           <span class="rate-pill">${esc(rateLabel(metricId))}</span>
         </div>
         <div class="vault-hero__numbers">
-          <div class="vault-total"><strong>${fmtValue(metricId, m.value)}</strong><span>${esc(cat.unit)} verified</span></div>
+          <div class="vault-total"><strong>${fmtValue(metricId, m.value)}</strong><span>${esc(cat.unit)} approved</span></div>
           <div class="vault-points"><span>${icon('sparkles')}Strive Points</span><b>${fmtInt(m.points)}</b></div>
         </div>
         <div class="vault-progress">
@@ -478,7 +478,7 @@ TTS.pages.awards = function renderAwards() {
     eyebrow: 'HALL OF FAME // LEGENDS OF BUILDING 1195',
     tone: 'gold',
     title: 'Hall of Fame',
-    desc: 'Champions are earned on the floor and confirmed by verified wins. Pick a period to crown the overall champion, metric leaders, role MVPs, and the top shift.',
+    desc: 'Champions are earned on the floor and confirmed by approved wins. Pick a period to crown the overall champion, category leaders, role MVPs, and the top shift.',
     actions: `<div class="seg-tabs seg-tabs--gold" role="tablist" aria-label="Honors period">
       ${['ytd', 'q4', 'dec'].map(id => `<button type="button" role="tab" aria-selected="${periodId === id}" class="seg-tab${periodId === id ? ' is-active' : ''}" data-action="awards-period" data-period="${id}">${esc(PERIODS[id].label)}</button>`).join('')}
     </div>`
@@ -500,7 +500,7 @@ TTS.pages.awards = function renderAwards() {
           <p>${periodId === 'ytd' ? 'The neon standard of Building 1195 for the 2026 season.' : periodId === 'q4' ? 'Owned the fourth quarter across every metric and shift.' : 'Closed December on top of Building 1195.'}</p>
         </div>
       </div>
-      <div class="honor-champion__score"><strong>${fmtInt(champion.points)}</strong><span>Strive Points</span><small>${champion.wins} verified win${champion.wins === 1 ? '' : 's'}${runnerUp ? ' · +' + fmtInt(champion.points - runnerUp.points) + ' ahead' : ''}</small></div>
+      <div class="honor-champion__score"><strong>${fmtInt(champion.points)}</strong><span>Strive Points</span><small>${champion.wins} approved win${champion.wins === 1 ? '' : 's'}${runnerUp ? ' · +' + fmtInt(champion.points - runnerUp.points) + ' ahead' : ''}</small></div>
       <div class="honor-metrics">
         ${CATEGORY_ORDER.map(id => { const c = CATEGORIES[id]; const m = champion.metrics[id]; return `<span class="honor-metric-chip" style="--c:${c.color};--c-rgb:${c.rgb}"><i>${icon(c.icon)}</i><small>${METRIC_MINI[id]}</small><b>${fmtValue(id, m.value)} <em>${esc(c.unit)}</em></b></span>`; }).join('')}
       </div>
@@ -521,18 +521,18 @@ TTS.pages.awards = function renderAwards() {
       ${avatar(p.r.employee, 'md')}
       <span class="honor-podium-name"><small>${p.label}</small><strong>${esc(p.r.employee.name)}</strong><span>${esc(p.r.employee.role)} · Shift ${p.r.employee.shift}</span></span>
       <span class="honor-podium-score"><strong>${fmtInt(p.r.points)}</strong><small>pts · ${p.r.wins} win${p.r.wins === 1 ? '' : 's'}</small></span>
-    </button>` : `<div class="honor-podium-row honor-podium-row--empty"><span class="honor-place honor-place--${p.place}">${p.place}</span><span class="honor-podium-name"><small>${p.label}</small><strong>Open position</strong><span>Waiting for more verified wins</span></span></div>`).join('');
+    </button>` : `<div class="honor-podium-row honor-podium-row--empty"><span class="honor-place honor-place--${p.place}">${p.place}</span><span class="honor-podium-name"><small>${p.label}</small><strong>Open position</strong><span>Waiting for more approved wins</span></span></div>`).join('');
 
   const podiumPanel = `<section class="panel honor-podium">
     ${sectionHead('THE PODIUM', 'Chasing Neon', `<span class="head-hint">${icon('trophy')}${esc(period.label)}</span>`)}
     <div class="honor-podium-list">${podiumRows}</div>
-    <div class="honor-podium-note">${icon('info')} Champions are recalculated from verified wins. Pending entries do not count until a reviewer approves them.</div>
+    <div class="honor-podium-note">${icon('info')} Champions are recalculated from approved wins. Pending entries do not count until I approve them.</div>
     <button type="button" class="btn btn--soft btn--block" data-action="open-win">${icon('plus')}<span>Log a win and climb the podium</span></button>
   </section>`;
 
   /* Metric champions */
   const metricChampions = `<section class="honor-section">
-    ${sectionHead('FIVE CROWNS', 'Metric Champions', `<span class="head-hint">${icon('target')}${esc(period.label)} leaders by raw verified output</span>`)}
+    ${sectionHead('FIVE CROWNS', 'Category Champions', `<span class="head-hint">${icon('target')}${esc(period.label)} leaders by raw approved output</span>`)}
     <div class="honor-metric-grid">
       ${CATEGORY_ORDER.map(id => {
         const c = CATEGORIES[id];
@@ -545,9 +545,9 @@ TTS.pages.awards = function renderAwards() {
               <span><strong>${esc(top.employee.name)}</strong><small>${esc(top.employee.role)} · Shift ${top.employee.shift}</small></span>
               ${icon('chevronRight')}
             </button>
-            <div class="honor-metric__score"><strong>${fmtValue(id, top.value)} <small>${esc(c.unit)}</small></strong><span>${fmtInt(top.points)} pts · ${top.wins} verified win${top.wins === 1 ? '' : 's'}</span></div>
+            <div class="honor-metric__score"><strong>${fmtValue(id, top.value)} <small>${esc(c.unit)}</small></strong><span>${fmtInt(top.points)} pts · ${top.wins} approved win${top.wins === 1 ? '' : 's'}</span></div>
             <div class="honor-gap">${icon('target')}${leaders[1] ? `Ahead of ${esc(shortName(leaders[1].employee.name))} by ${fmtValue(id, top.value - leaders[1].value)} ${esc(c.unit)}` : 'Uncontested in this period'}</div>`
-            : `<div class="honor-metric__none">${icon(c.icon)}<span>No verified ${esc(c.short)} wins in this period yet.</span></div>`}
+            : `<div class="honor-metric__none">${icon(c.icon)}<span>No approved ${esc(c.short)} wins in this period yet.</span></div>`}
         </article>`;
       }).join('')}
     </div>
@@ -565,7 +565,7 @@ TTS.pages.awards = function renderAwards() {
           ${icon('chevronRight')}
         </button>
         <div class="role-mvp__score"><strong>${fmtInt(r.points)} <small>pts</small></strong><span>Top ${esc(role)} in ${esc(period.label)}</span></div>`
-        : `<div class="role-mvp__none">${icon('users')}<span>No verified wins from this designation yet.</span></div>`}
+        : `<div class="role-mvp__none">${icon('users')}<span>No approved wins from this designation yet.</span></div>`}
     </article>`;
   }).join('');
 
@@ -584,9 +584,9 @@ TTS.pages.awards = function renderAwards() {
         <div class="shift-race-card__top"><span class="shift-race-rank">#${i + 1}</span>${i === 0 && s.points > 0 ? `<span class="lead-chip">${icon('crown')}Top crew</span>` : `<span class="share-chip">${pct(s.points, shiftTotal)}% share</span>`}</div>
         <h3><i></i>${s.label}</h3>
         <strong class="shift-race-card__score">${fmtInt(s.points)} <small>pts</small></strong>
-        <span class="shift-race-card__meta">${s.wins} verified win${s.wins === 1 ? '' : 's'} · ${s.active}/${s.members.length} active</span>
+        <span class="shift-race-card__meta">${s.wins} approved win${s.wins === 1 ? '' : 's'} · ${s.active}/${s.members.length} active</span>
         <div class="shift-race-card__bar"><i style="width:${Math.max(2, pct(s.points, shiftTotal))}%"></i></div>
-        <div class="shift-race-card__top-perf">${s.top && s.wins > 0 ? `<button type="button" data-action="open-profile" data-id="${esc(s.top.employee.id)}">${avatar(s.top.employee, 'xs')}<span>${esc(shortName(s.top.employee.name))}</span></button>` : `<span class="muted">No verified wins yet</span>`}</div>
+        <div class="shift-race-card__top-perf">${s.top && s.wins > 0 ? `<button type="button" data-action="open-profile" data-id="${esc(s.top.employee.id)}">${avatar(s.top.employee, 'xs')}<span>${esc(shortName(s.top.employee.name))}</span></button>` : `<span class="muted">No approved wins yet</span>`}</div>
       </article>`).join('')}
     </div>
   </section>`;
@@ -615,7 +615,7 @@ TTS.pages.awards = function renderAwards() {
             ${avatar(row.top.employee, 'xs')}
             <span><strong>${esc(shortName(row.top.employee.name))}</strong><small>${row.top.wins} win${row.top.wins === 1 ? '' : 's'}</small></span>
             <b>${fmtInt(row.top.points)}<small>pts</small></b>
-          </button>` : `<span class="roll-empty">No verified wins</span>`}
+          </button>` : `<span class="roll-empty">No approved wins</span>`}
       </div>`).join('')}
     </div>
   </section>`;
@@ -632,7 +632,7 @@ TTS.pages.awards = function renderAwards() {
       <div class="col-5">${roleSection}</div>
     </div>
     ${roll}
-    <footer class="page-foot"><span>${brandMark(22)} Thrive To Strive 95 · Hall of Fame</span><span>Hall of Fame uses verified wins only · ${esc(period.label)}</span></footer>
+    <footer class="page-foot"><span>${brandMark(22)} Thrive To Strive 95 · Hall of Fame</span><span>Hall of Fame uses approved wins only · ${esc(period.label)}</span></footer>
   </div>`;
 };
 

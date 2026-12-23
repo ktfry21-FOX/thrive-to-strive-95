@@ -68,7 +68,6 @@ const PERIODS = {
    Both are editable in Data Vault → Category Values & Targets. */
 const DEFAULT_TARGETS = { ot: 880, ftw: 1200, mos: 2350, moc: 1300, rzc: 10200 };
 const DEFAULT_RATES = { ot: 10, ftw: 10, mos: 5, moc: 10, rzc: 1 };
-const STATUS_LABELS = { approved: 'Verified', pending: 'Pending', rejected: 'Returned' };
 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -88,18 +87,20 @@ function calcPoints(categoryId, value) {
   if (!CATEGORIES[categoryId]) return 0;
   return Math.round(Number(value) * getRate(categoryId));
 }
+/* fmtInt lives in app.js; fall back to a plain number on pages without it (submit.html). */
+function rateNum(n) { return typeof fmtInt === 'function' ? fmtInt(n) : String(n); }
 function rateLabel(categoryId) {
   const cat = CATEGORIES[categoryId];
   if (!cat) return '';
   const rate = getRate(categoryId);
-  if (categoryId === 'rzc') return `100 comments = ${fmtInt(rate * 100)} pts`;
+  if (categoryId === 'rzc') return `100 comments = ${rateNum(rate * 100)} pts`;
   return `${rate} ${rate === 1 ? 'pt' : 'pts'} / ${cat.unitOne}`;
 }
 function rateHelp(categoryId) {
   const cat = CATEGORIES[categoryId];
   if (!cat) return '';
   const rate = getRate(categoryId);
-  const pts = rate === 1 ? '1 Strive Point' : fmtInt(rate) + ' Strive Points';
+  const pts = rate === 1 ? '1 Strive Point' : rateNum(rate) + ' Strive Points';
   if (categoryId === 'rzc') return `Each RedZone comment adds ${pts}.`;
   return `Each ${cat.unitOne} adds ${pts}.`;
 }
@@ -107,7 +108,7 @@ function countLabel(categoryId) {
   const cat = CATEGORIES[categoryId];
   if (!cat) return '';
   const rate = getRate(categoryId);
-  if (categoryId === 'rzc') return `100 comments = ${fmtInt(rate * 100)} pts (${rate} per comment)`;
+  if (categoryId === 'rzc') return `100 comments = ${rateNum(rate * 100)} pts (${rate} per comment)`;
   return `${cat.name} × ${rate}`;
 }
 

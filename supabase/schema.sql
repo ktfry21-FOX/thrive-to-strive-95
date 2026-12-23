@@ -76,6 +76,7 @@ drop policy if exists "master updates submissions" on public.tts95_submissions;
 create policy "public sends wins" on public.tts95_submissions
   for insert to anon with check (
     status = 'new'
+    and char_length(name) <= 60
     and char_length(btrim(name)) between 1 and 60
     and shift between 1 and 4
     and category_id in ('ot', 'ftw', 'mos', 'moc', 'rzc')

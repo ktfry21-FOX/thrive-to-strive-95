@@ -358,7 +358,7 @@ function filterBar(keys, summary) {
     parts.push(filterSelect('period', 'Period', 'calendar', PERIOD_ORDER.map(id => ({ v: id, l: PERIODS[id].label })), f.period));
   }
   if (keys.includes('category')) {
-    parts.push(filterSelect('category', 'Metric', 'target', [{ v: 'all', l: 'All Metrics' }].concat(CATEGORY_ORDER.map(id => ({ v: id, l: CATEGORIES[id].name }))), f.category));
+    parts.push(filterSelect('category', 'Category', 'target', [{ v: 'all', l: 'All Categories' }].concat(CATEGORY_ORDER.map(id => ({ v: id, l: CATEGORIES[id].name }))), f.category));
   }
   if (keys.includes('shift')) {
     parts.push(filterSelect('shift', 'Shift', 'zap', [{ v: 'all', l: 'All Shifts' }, { v: '1', l: 'Shift 1' }, { v: '2', l: 'Shift 2' }, { v: '3', l: 'Shift 3' }, { v: '4', l: 'Shift 4' }], String(f.shift)));
@@ -1032,7 +1032,7 @@ function profileDrawerHTML(emp) {
     <div class="drawer-body">
       <div class="pd-stats">
         <div><span>Strive Points</span><strong>${fmtInt(totalPoints)}</strong><small>2026 season</small></div>
-        <div><span>Verified Wins</span><strong>${fmtInt(stats.sum.wins)}</strong><small>${stats.pendingCount} awaiting review</small></div>
+        <div><span>Approved Wins</span><strong>${fmtInt(stats.sum.wins)}</strong><small>${stats.pendingCount} waiting in my inbox</small></div>
         <div><span>Avg / Win</span><strong>${stats.sum.wins ? fmtInt(totalPoints / stats.sum.wins) : '0'}</strong><small>points per win</small></div>
       </div>
       <div class="pd-section-head"><h3>Metric Breakdown</h3><span>Share of points</span></div>
@@ -1203,19 +1203,23 @@ async function checkQrSubmissions(manual) {
   qrCheckBusy = true;
   try {
     const rows = await CloudSync.fetchNewSubmissions();
-    const toMark = [];
-    const fresh = [];
+    const invalid = [];   /* unusable rows: mark imported, nothing to save */
+    const known = [];     /* rows whose win already exists on this device */
+    const fresh = [];     /* rows to import now */
     rows.forEach(row => {
       const rowId = Number(row.id);
+      if (!Number.isFinite(rowId)) return;
       const cat = CATEGORIES[row.category_id];
       const qty = Math.round(Number(row.qty));
       const name = String(row.name || '').trim().replace(/\s+/g, ' ').slice(0, 60);
       const shift = [1, 2, 3, 4].includes(Number(row.shift)) ? Number(row.shift) : 1;
       const winId = `qr-${rowId}`;
-      if (!Number.isFinite(rowId) || !cat || !name || !(qty > 0) || Store.state.wins.some(w => w.id === winId)) { toMark.push(rowId); return; }
+      if (!cat || !name || !(qty > 0)) { invalid.push(rowId); return; }
+      if (Store.state.wins.some(w => w.id === winId)) { known.push(rowId); return; }
       fresh.push({ row, cat, qty, name, shift, winId });
-      toMark.push(rowId);
     });
+    const mark = ids => Promise.all(ids.map(id => CloudSync.markSubmissionImported(id).catch(() => { /* a later check retries quietly */ })));
+    if (invalid.length) await mark(invalid);
     if (fresh.length) {
       Store.mutate(s => {
         fresh.forEach(item => {
@@ -1228,7 +1232,8 @@ async function checkQrSubmissions(manual) {
           const value = normalizeValue(cat.id, qty);
           const points = calcPoints(cat.id, value);
           const sent = new Date(row.created_at);
-          let date = isNaN(sent.getTime()) ? TODAY_ISO : sent.toISOString().slice(0, 10);
+          /* Use the local calendar day of the send, not the UTC day. */
+          let date = isNaN(sent.getTime()) ? TODAY_ISO : localISODate(sent);
           if (date > TODAY_ISO || date < `${SEASON}-01-01`) date = TODAY_ISO;
           s.wins.push({
             id: winId, employeeId: emp.id, categoryId: cat.id, value, points,
@@ -1253,8 +1258,13 @@ async function checkQrSubmissions(manual) {
     } else if (manual) {
       toast('No new QR submissions.', { type: 'info', icon: 'inbox' });
     }
-    /* Mark rows as imported so they are not offered again on another device. */
-    await Promise.all(toMark.filter(id => Number.isFinite(id)).map(id => CloudSync.markSubmissionImported(id).catch(() => { /* a later check retries quietly */ })));
+    /* Durability: save the new wins to Supabase FIRST, then mark the rows as imported.
+       If the save fails or the tab closes, the rows stay "new" and are imported again
+       on the next check, so a submission is never lost. */
+    if (fresh.length || known.length) {
+      await CloudSync.push();
+      await mark(fresh.map(item => Number(item.row.id)).concat(known));
+    }
   } catch (err) {
     if (manual) toast((err && err.message) || 'Could not check for QR submissions.', { type: 'error', icon: 'alertTriangle' });
   } finally {
@@ -1494,7 +1504,7 @@ function bindGlobalEvents() {
     const cat = App.chart.catId !== 'all' ? CATEGORIES[App.chart.catId] : null;
     const valueText = cat ? `${fmtValue(cat.id, row.value)} ${cat.unit}` : `${fmtInt(row.points)} pts`;
     tip.innerHTML = `<div class="chart-tip__head"><span>${row.label} ${SEASON}</span><strong>${valueText}</strong></div>
-      <div class="chart-tip__row">${cat ? `<span>${fmtInt(row.points)} Strive Points</span>` : `<span>${fmtCompact(row.value)} pts</span>`}<span>${row.wins} verified win${row.wins === 1 ? '' : 's'}</span></div>`;
+      <div class="chart-tip__row">${cat ? `<span>${fmtInt(row.points)} Strive Points</span>` : `<span>${fmtCompact(row.value)} pts</span>`}<span>${row.wins} approved win${row.wins === 1 ? '' : 's'}</span></div>`;
     tip.hidden = false;
     const wr = wrap.getBoundingClientRect();
     const hr = hit.getBoundingClientRect();

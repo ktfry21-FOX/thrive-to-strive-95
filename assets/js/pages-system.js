@@ -634,7 +634,7 @@ TTS.pages.guide = function renderGuide() {
         <div class="panel guide-shifts">
           <h3 class="guide-subtitle">${icon('zap')}Shifts</h3>
           ${[1, 2, 3, 4].map(n => { const sm = SHIFT_META[n]; return `<div class="guide-shift" style="--c:${sm.color};--c-rgb:${sm.rgb}"><span class="guide-shift__code">${sm.short}</span><div><strong>${sm.label}</strong><p>${sm.tag} · One Team Lead, one Designate, two Tech Specialists, and three Technicians.</p></div></div>`; }).join('')}
-          <p class="guide-note">${icon('info')} The Shift Arena always compares all four crews, so the shift filter is locked there. Use the Metric filter to change the Big Board and the metric-by-metric bars. Every other board respects the shift filter.</p>
+          <p class="guide-note">${icon('info')} The Shift Arena always compares all four crews, so the shift filter is locked there. Use the Category filter to change the Big Board and the category-by-category bars. Every other board respects the shift filter.</p>
         </div>
       </div>
     </div>
@@ -737,7 +737,7 @@ TTS.pages.guide = function renderGuide() {
     ['Can I change people, shifts, or designations?', 'Yes. Open People to add a person, or open any profile and choose Edit. Wins and history stay attached when I edit a person. An unknown name from a QR submission is added automatically as a Technician on the submitted shift.'],
     ['Can I fix an entry after I approve it?', 'Approve and Return choices can be undone from the toast right after I click them. If an entry needs a correction after that, log a corrected entry. Ask the master account holder to restore an older JSON backup if a larger rollback is needed. Check quantities against the source before approving.'],
     ['How do I change what each category is worth?', 'Open Data Vault → Category Values & Targets. Set points per unit and the annual target for each category, then click Save values. Every saved win recalculates at once, and every board, ring, and target bar updates. Defaults are one click away.'],
-    ['Why does the Shift Arena ignore my shift filter?', 'The arena compares all four shifts. If it applied your shift filter, only one crew would appear. The Big Board still follows the Metric filter, and the metric-by-metric bars and Shift Radar always show all five metrics.'],
+    ['Why does the Shift Arena ignore my shift filter?', 'The arena compares all four shifts. If it applied your shift filter, only one crew would appear. The Big Board still follows the Category filter, and the category-by-category bars and Shift Radar always show all five categories.'],
     ['What does Clear all data do?', 'It removes every person, win, category value change, target change, and activity entry from the cloud workspace and pushes the empty tracker to every device. It cannot be undone. Download a JSON backup first if I may need the records.'],
     ['How does the QR code work?', 'The QR code opens the submit page for this site. People scan it, enter their name and shift, pick one or more categories with quantities, and send. No login is needed, and the public page can only send, never read. I tap Check for new in Inbox & QR, or simply open the app, and each submission waits as a pending win marked via QR until I approve or return it.']
   ];

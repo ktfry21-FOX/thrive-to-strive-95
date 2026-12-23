@@ -19,7 +19,7 @@ function chartCardHTML(cfg) {
   const period = PERIODS[cfg.period] || PERIODS.ytd;
   const dimmed = cfg.period !== 'ytd' && cfg.period !== 'all';
   const meta = cfg.meta || (cat
-    ? `Monthly verified ${esc(cat.name)} (${esc(unit)}). ${dimmed ? period.short + ' is highlighted; earlier months are shown for context.' : 'All twelve months of the 2026 season.'}`
+    ? `Monthly approved ${esc(cat.name)} (${esc(unit)}). ${dimmed ? period.short + ' is highlighted; earlier months are shown for context.' : 'All twelve months of the 2026 season.'}`
     : `Monthly Strive Points across all five metrics. ${dimmed ? period.short + ' is highlighted; earlier months are shown for context.' : 'All twelve months of the 2026 season.'}`);
   const right = cfg.right || `<span class="chart-pill"${cat ? ` style="--c:${cat.color};--c-rgb:${cat.rgb}"` : ''}>${icon(cat ? cat.icon : 'sparkles')}${cat ? esc(cat.short) : 'Strive Points'}</span>`;
   return `<section class="panel chart-panel">
@@ -194,7 +194,7 @@ TTS.pages.command = function renderCommand() {
 
   const shiftPanel = `<section class="panel shift-battle-panel">
     ${sectionHead('FOUR-SHIFT BATTLE', shiftTitle, linkArrow('shifts.html', 'Arena'))}
-    <p class="chart-meta">${cat ? 'Share of verified ' + esc(cat.name) + ' (' + esc(cat.unit) + ')' : 'Share of verified Strive Points'} · ${esc(period.label)}</p>
+    <p class="chart-meta">${cat ? 'Share of approved ' + esc(cat.name) + ' (' + esc(cat.unit) + ')' : 'Share of approved Strive Points'} · ${esc(period.label)}</p>
     <div class="shift-mini-grid">${shiftMiniCards}</div>
     <div class="shift-battle-total"><span>Combined shift output</span><strong>${cat ? fmtValue(cat.id, shifts.reduce((a, s) => a + s.metrics[cat.id].value, 0)) + ' ' + esc(cat.unit) : fmtInt(shifts.reduce((a, s) => a + s.points, 0)) + ' pts'}</strong></div>
   </section>`;
@@ -204,7 +204,7 @@ TTS.pages.command = function renderCommand() {
   const showdownItems = showdownShifts.map(s => ({ short: s.short, label: s.label, color: s.color, value: s.score, points: s.points }));
   const showdown = `<section class="panel shift-showdown-panel">
     ${sectionHead('SHIFT VS SHIFT', cat ? 'Shift Showdown · ' + esc(cat.short) : 'Shift Showdown', linkArrow('shifts.html', 'Full arena'))}
-    <p class="chart-meta">${cat ? 'Verified ' + esc(cat.name) + ' (' + esc(cat.unit) + ') by shift' : 'Verified Strive Points by shift'} · ${esc(period.label)}. All four crews, one big board.</p>
+    <p class="chart-meta">${cat ? 'Approved ' + esc(cat.name) + ' (' + esc(cat.unit) + ') by shift' : 'Approved Strive Points by shift'} · ${esc(period.label)}. All four crews, one big board.</p>
     ${buildShiftColumns(showdownItems, { mode: cat ? 'value' : 'points', catId: cat ? cat.id : 'all', unit: cat ? cat.unit : 'pts', unitShort: cat ? cat.unitShort : 'pts', aria: 'Shift showdown bar chart' })}
   </section>`;
 
@@ -251,9 +251,9 @@ TTS.pages.command = function renderCommand() {
           <p>${cat ? 'Leads Building 1195 in ' + esc(cat.name) + ' for ' + esc(period.label) + '.' : 'Sets the neon standard for Building 1195 in ' + esc(period.label) + '.'}</p>
         </div>
       </div>
-      <div class="champ-score"><strong>${cat ? fmtValue(cat.id, leadScore) : fmtInt(lead.points)}</strong><span>${cat ? esc(cat.unit) + ' verified' : 'Strive Points'}</span></div>
+      <div class="champ-score"><strong>${cat ? fmtValue(cat.id, leadScore) : fmtInt(lead.points)}</strong><span>${cat ? esc(cat.unit) + ' approved' : 'Strive Points'}</span></div>
       <div class="champ-stats">
-        <div><span>Verified Wins</span><b>${lead.wins}</b></div>
+        <div><span>Approved Wins</span><b>${lead.wins}</b></div>
         <div><span>${cat ? 'Strive Points' : 'Top Metric'}</span><b title="${cat ? '' : esc(CATEGORIES[topMetricId].name)}">${cat ? fmtInt(lead.points) : esc(CHAMP_METRIC_SHORT[topMetricId])}</b></div>
         <div><span>Gap to #2</span><b>+${cat ? fmtValue(cat.id, gap) + ' ' + esc(cat.unit) : fmtInt(gap) + ' pts'}</b></div>
       </div>
@@ -504,7 +504,7 @@ TTS.pages.shifts = function renderShifts() {
           ${avatar(s.top.employee, 'sm')}
           <span><small>Top performer</small><strong>${esc(s.top.employee.name)}</strong></span>
           <b>${cat ? fmtValue(cat.id, s.top.raw) + ' ' + esc(cat.unit) : fmtInt(s.top.points) + ' pts'}</b>
-        </button>` : `<div class="shift-top shift-top--empty">${icon('target')}<span><small>Top performer</small><strong>No verified wins yet</strong></span></div>`}
+        </button>` : `<div class="shift-top shift-top--empty">${icon('target')}<span><small>Top performer</small><strong>No approved wins yet</strong></span></div>`}
         <div class="shift-chain">
           <span><small>Team Lead</small>${s.teamLead ? `<button type="button" data-action="open-profile" data-id="${esc(s.teamLead.id)}">${esc(shortName(s.teamLead.name))}</button>` : '—'}</span>
           <span><small>Designate</small>${s.designate ? `<button type="button" data-action="open-profile" data-id="${esc(s.designate.id)}">${esc(shortName(s.designate.name))}</button>` : '—'}</span>
@@ -517,7 +517,7 @@ TTS.pages.shifts = function renderShifts() {
   const showdownItems = shifts.map(s => ({ short: s.short, label: s.label, color: s.color, value: s.score, points: s.points }));
   const showdown = `<section class="panel shift-showdown-panel">
     ${sectionHead('SHIFT VS SHIFT', cat ? 'The Big Board · ' + esc(cat.short) : 'The Big Board', `<span class="chart-pill"${cat ? ` style="--c:${cat.color};--c-rgb:${cat.rgb}"` : ''}>${icon(cat ? cat.icon : 'sparkles')}${cat ? esc(cat.name) : 'Strive Points'}</span>`)}
-    <p class="chart-meta">${cat ? 'Verified ' + esc(cat.name) + ' (' + esc(cat.unit) + ') per shift. The tallest bar wins this metric.' : 'Verified Strive Points per shift. Each bar sums all five metrics.'} ${esc(period.label)} · all four shifts.</p>
+    <p class="chart-meta">${cat ? 'Approved ' + esc(cat.name) + ' (' + esc(cat.unit) + ') per shift. The tallest bar wins this category.' : 'Approved Strive Points per shift. Each bar sums all five categories.'} ${esc(period.label)} · all four shifts.</p>
     ${buildShiftColumns(showdownItems, { mode: cat ? 'value' : 'points', catId: cat ? cat.id : 'all', unit: cat ? cat.unit : 'pts', unitShort: cat ? cat.unitShort : 'pts', aria: (cat ? cat.name : 'Strive Points') + ' by shift' })}
   </section>`;
 
@@ -538,7 +538,7 @@ TTS.pages.shifts = function renderShifts() {
           const top = vals[0];
           return `<div class="radar-readout__row" style="--c:${c.color};--c-rgb:${c.rgb}">
             <span class="radar-readout__ico">${icon(c.icon)}</span>
-            <div><small>${esc(c.name)}</small><strong>${top.v > 0 ? esc(top.s.label) + ' leads · ' + fmtValue(id, top.v) + ' ' + esc(c.unit) : 'No verified wins yet'}</strong></div>
+            <div><small>${esc(c.name)}</small><strong>${top.v > 0 ? esc(top.s.label) + ' leads · ' + fmtValue(id, top.v) + ' ' + esc(c.unit) : 'No approved wins yet'}</strong></div>
           </div>`;
         }).join('')}
       </div>
@@ -579,7 +579,7 @@ TTS.pages.shifts = function renderShifts() {
   /* Head-to-head matrix (always all five metrics for context) */
   const matrixRows = [];
   matrixRows.push({
-    key: 'wins', label: 'Verified Wins', icon: 'checkCircle', selected: false,
+    key: 'wins', label: 'Approved Wins', icon: 'checkCircle', selected: false,
     values: allShifts.map(s => s.wins), fmt: v => fmtInt(v)
   });
   matrixRows.push({
@@ -623,7 +623,7 @@ TTS.pages.shifts = function renderShifts() {
   const biggest = metricRaces.slice().sort((a, b) => b.gap - a.gap)[0];
   const leaderLine = leader && leader.score > 0
     ? `${leader.label} leads ${cat ? esc(cat.short) : 'the arena'} at ${Math.round(leader.share * 100)}% share (${cat ? fmtValue(cat.id, leader.metrics[cat.id].value) + ' ' + esc(cat.unit) : fmtInt(leader.points) + ' pts'}).`
-    : 'No verified wins in this view yet.';
+    : 'No approved wins in this view yet.';
 
   const insights = `<section class="insight-row">
     <article class="panel insight-card" style="--c:${leader ? leader.color : '#ffb31f'};--c-rgb:${leader ? leader.rgb : '255,179,31'}">
@@ -632,20 +632,20 @@ TTS.pages.shifts = function renderShifts() {
     </article>
     <article class="panel insight-card" style="--c:#22e4ff;--c-rgb:34,228,255">
       <span class="insight-card__ico">${icon('target')}</span>
-      <div><span class="section-kicker">CLOSEST RACE</span><h3>${closest ? esc(CATEGORIES[closest.id].name) : 'No data yet'}</h3><p>${closest ? `${closest.top.shift.label} leads ${closest.second.shift.label} by just ${fmtValue(closest.id, closest.gap)} ${esc(CATEGORIES[closest.id].unit)}.` : 'Record verified wins to reveal the closest contest.'}</p></div>
+      <div><span class="section-kicker">CLOSEST RACE</span><h3>${closest ? esc(CATEGORIES[closest.id].name) : 'No data yet'}</h3><p>${closest ? `${closest.top.shift.label} leads ${closest.second.shift.label} by just ${fmtValue(closest.id, closest.gap)} ${esc(CATEGORIES[closest.id].unit)}.` : 'Log and approve wins to reveal the closest contest.'}</p></div>
     </article>
     <article class="panel insight-card" style="--c:#ff7a2f;--c-rgb:255,122,47">
       <span class="insight-card__ico">${icon('trendingUp')}</span>
-      <div><span class="section-kicker">BIGGEST MARGIN</span><h3>${biggest ? esc(CATEGORIES[biggest.id].name) : 'No data yet'}</h3><p>${biggest ? `${biggest.top.shift.label} is ahead of ${biggest.second.shift.label} by ${fmtValue(biggest.id, biggest.gap)} ${esc(CATEGORIES[biggest.id].unit)}.` : 'Record verified wins to reveal the biggest margin.'}</p></div>
+      <div><span class="section-kicker">BIGGEST MARGIN</span><h3>${biggest ? esc(CATEGORIES[biggest.id].name) : 'No data yet'}</h3><p>${biggest ? `${biggest.top.shift.label} is ahead of ${biggest.second.shift.label} by ${fmtValue(biggest.id, biggest.gap)} ${esc(CATEGORIES[biggest.id].unit)}.` : 'Log and approve wins to reveal the biggest margin.'}</p></div>
     </article>
   </section>`;
 
   return `<div class="page">
     ${hero}
-    ${filterBar(['period', 'category', 'role'], 'All four shifts · ' + fmtInt(totalWins) + ' verified wins · ' + fmtInt(totalPoints) + ' pts')}
+    ${filterBar(['period', 'category', 'role'], 'All four shifts · ' + fmtInt(totalWins) + ' approved wins · ' + fmtInt(totalPoints) + ' pts')}
     <div class="shift-summary-strip">
       <div><span>Total shift output</span><strong>${cat ? fmtValue(cat.id, shifts.reduce((a, s) => a + s.metrics[cat.id].value, 0)) + ' ' + esc(cat.unit) : fmtInt(totalPoints) + ' pts'}</strong></div>
-      <div><span>Verified wins</span><strong>${fmtInt(totalWins)}</strong></div>
+      <div><span>Approved wins</span><strong>${fmtInt(totalWins)}</strong></div>
       <div><span>Leading crew</span><strong style="color:${leader && leader.score > 0 ? leader.color : 'inherit'}">${leader && leader.score > 0 ? leader.label + ' · ' + Math.round(leader.share * 100) + '%' : '—'}</strong></div>
       <div><span>Scoring view</span><strong>${cat ? esc(cat.name) : 'Strive Points'}</strong></div>
     </div>
