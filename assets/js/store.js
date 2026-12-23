@@ -344,6 +344,7 @@ function normalizeData(raw) {
     const n = Number(data.settings.targets[id]);
     data.settings.targets[id] = Number.isFinite(n) && n > 0 ? n : DEFAULT_TARGETS[id];
   });
+  delete data.settings.autoBackup;
   const seenEmp = new Set();
   data.employees = data.employees.filter(e => e && e.id && e.name).map(e => {
     const role = ROLES[e.role] ? e.role : 'Technician';
