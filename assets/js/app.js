@@ -1,0 +1,1266 @@
+/* THRIVE TO STRIVE 95 — shared application shell, modals, drawer, filters, actions */
+const DEFAULT_FILTERS = { period: 'ytd', category: 'all', shift: 'all', role: 'all' };
+let installPrompt = null;
+window.addEventListener('beforeinstallprompt', e => {
+  e.preventDefault();
+  installPrompt = e;
+});
+window.addEventListener('appinstalled', () => {
+  installPrompt = null;
+  toast('App installed. Open Thrive To Strive 95 from your home screen.', { type: 'success', icon: 'download' });
+});
+
+const PAGE_META = {
+  command: { title: 'Command Center', file: 'index.html' },
+  leaderboard: { title: 'Leaderboard', file: 'leaderboard.html' },
+  shifts: { title: 'Shift Arena', file: 'shifts.html' },
+  metrics: { title: 'Metrics Vault', file: 'metrics.html' },
+  review: { title: 'Review Queue', file: 'review.html' },
+  roster: { title: 'Team Roster', file: 'roster.html' },
+  awards: { title: 'Hall of Fame', file: 'awards.html' },
+  data: { title: 'Data Vault', file: 'data.html' },
+  guide: { title: 'Field Guide', file: 'guide.html' }
+};
+
+const NAV_GROUPS = [
+  {
+    label: 'COMMAND DECK',
+    items: [
+      { id: 'command', label: 'Command Center', desc: 'Season overview', href: 'index.html', icon: 'grid' },
+      { id: 'leaderboard', label: 'Leaderboard', desc: 'Individual rankings', href: 'leaderboard.html', icon: 'trophy' },
+      { id: 'shifts', label: 'Shift Arena', desc: 'Four-shift showdown', href: 'shifts.html', icon: 'zap' },
+      { id: 'metrics', label: 'Metrics Vault', desc: 'Five tracked metrics', href: 'metrics.html', icon: 'activity' }
+    ]
+  },
+  {
+    label: 'OPERATIONS',
+    items: [
+      { id: 'review', label: 'Review Queue', desc: 'Verify wins', href: 'review.html', icon: 'inbox', badge: true },
+      { id: 'roster', label: 'Team Roster', desc: 'People & designations', href: 'roster.html', icon: 'users' },
+      { id: 'awards', label: 'Hall of Fame', desc: 'Champions & legends', href: 'awards.html', icon: 'award' }
+    ]
+  },
+  {
+    label: 'SYSTEM',
+    items: [
+      { id: 'data', label: 'Data Vault', desc: 'Cloud sync & backup', href: 'data.html', icon: 'database' },
+      { id: 'guide', label: 'Field Guide', desc: 'Rules & how-to', href: 'guide.html', icon: 'bookOpen' }
+    ]
+  }
+];
+
+function loadFilters() {
+  const out = Object.assign({}, DEFAULT_FILTERS);
+  try {
+    const raw = JSON.parse(localStorage.getItem(FILTERS_KEY) || '{}');
+    if (raw && PERIODS[raw.period]) out.period = raw.period;
+    if (raw && (raw.category === 'all' || CATEGORIES[raw.category])) out.category = raw.category;
+    if (raw && (raw.shift === 'all' || ['1', '2', '3', '4'].includes(String(raw.shift)))) out.shift = String(raw.shift);
+    if (raw && (raw.role === 'all' || ROLES[raw.role])) out.role = raw.role;
+  } catch (e) { /* default filters */ }
+  return out;
+}
+
+function saveFilters() {
+  try { localStorage.setItem(FILTERS_KEY, JSON.stringify(App.filters)); } catch (e) { /* ignore */ }
+}
+
+const TTS = {
+  actions: {},
+  pages: {},
+  submitHandlers: [],
+  changeHandlers: [],
+  state: { metricId: 'ftw' }
+};
+
+const App = {
+  filters: loadFilters(),
+  local: {
+    lbSearch: '',
+    metricId: 'ftw', metricStatus: 'all', metricSearch: '', metricPage: 1,
+    queueTab: 'pending', queueSearch: '', queuePage: 1, queueSelected: new Set(),
+    rosterSearch: '', rosterShift: 'all', rosterRole: 'all',
+    awardsPeriod: 'ytd', pendingImport: null, editReturnProfile: null, currentProfileId: null
+  },
+  chart: null,
+  toastActions: new Map(),
+  modalLastFocus: null,
+  drawerLastFocus: null
+};
+
+App.local.metricId = App.filters.category !== 'all' ? App.filters.category : 'ftw';
+TTS.state.metricId = App.local.metricId;
+
+/* ============================================================
+   FORMATTING & HTML HELPERS
+   ============================================================ */
+function esc(v) {
+  return String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+function fmtInt(n) { return Math.round(Number(n) || 0).toLocaleString('en-US'); }
+function fmtNum(n, maxDigits) {
+  const m = typeof maxDigits === 'number' ? maxDigits : 1;
+  return (Number(n) || 0).toLocaleString('en-US', { maximumFractionDigits: m });
+}
+function fmtCompact(n) {
+  const v = Number(n) || 0;
+  if (Math.abs(v) >= 1000000) return (v / 1000000).toFixed(1).replace(/\.0$/, '') + 'M';
+  if (Math.abs(v) >= 10000) return Math.round(v / 1000) + 'k';
+  if (Math.abs(v) >= 1000) return (v / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+  return fmtNum(v, 1);
+}
+function fmtValue(catId, value) {
+  const cat = CATEGORIES[catId];
+  return fmtNum(value, cat ? cat.decimals : 1);
+}
+function fmtDate(iso, opts) {
+  if (!iso) return '—';
+  const raw = String(iso);
+  const d = new Date(raw.length <= 10 ? raw + 'T12:00:00' : raw);
+  if (Number.isNaN(d.getTime())) return raw;
+  return d.toLocaleDateString('en-US', opts || { month: 'short', day: 'numeric', year: 'numeric' });
+}
+function fmtShort(iso) { return fmtDate(iso, { month: 'short', day: 'numeric' }); }
+function fmtDateTime(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return String(iso);
+  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) + ' · ' + d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+}
+function timeAgo(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  const diff = Date.now() - d.getTime();
+  if (diff < 60000) return 'just now';
+  const mins = Math.floor(diff / 60000);
+  if (mins < 60) return mins + 'm ago';
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return hrs + 'h ago';
+  const days = Math.floor(hrs / 24);
+  if (days < 7) return days + 'd ago';
+  return fmtShort(iso);
+}
+function initials(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '??';
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+}
+function shortName(name) {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length < 2) return parts[0] || 'Teammate';
+  return parts[0] + ' ' + parts[parts.length - 1][0] + '.';
+}
+function pct(part, whole) { return whole > 0 ? Math.round((part / whole) * 100) : 0; }
+function nowISO() { return new Date().toISOString(); }
+
+function avatar(emp, size) {
+  if (!emp) return '';
+  const m = SHIFT_META[emp.shift] || SHIFT_META[1];
+  return `<span class="avatar avatar--${size || 'md'}" style="--c:${m.color};--c-rgb:${m.rgb}" aria-hidden="true">${esc(initials(emp.name))}</span>`;
+}
+function roleBadge(role) {
+  const r = ROLES[role] || ROLES['Technician'];
+  return `<span class="badge badge--role" style="--c:${r.color};--c-rgb:${r.rgb}">${icon(r.icon)}<span>${esc(role)}</span></span>`;
+}
+function shiftChip(shift, short) {
+  const m = SHIFT_META[shift] || SHIFT_META[1];
+  return `<span class="shift-chip" style="--c:${m.color};--c-rgb:${m.rgb}"><i></i>${short ? m.short : 'Shift ' + m.id}</span>`;
+}
+function metricChip(catId) {
+  const c = CATEGORIES[catId];
+  if (!c) return '';
+  return `<span class="badge badge--metric" style="--c:${c.color};--c-rgb:${c.rgb}">${icon(c.icon)}<span>${esc(c.short)}</span></span>`;
+}
+const STATUS_META = {
+  approved: { label: 'Verified', icon: 'checkCircle' },
+  pending: { label: 'Pending', icon: 'clock' },
+  rejected: { label: 'Returned', icon: 'rotateCcw' }
+};
+function statusChip(status, small) {
+  const m = STATUS_META[status] || STATUS_META.pending;
+  return `<span class="status-chip status-chip--${status}${small ? ' status-chip--sm' : ''}">${icon(m.icon)}${m.label}</span>`;
+}
+function eyebrow(text, tone) {
+  return `<span class="eyebrow${tone ? ' eyebrow--' + tone : ''}">${text}</span>`;
+}
+function sectionHead(kicker, title, rightHtml, tone) {
+  return `<div class="section-head${tone ? ' section-head--' + tone : ''}">
+    <div><span class="section-kicker">${kicker}</span><h2 class="section-title">${title}</h2></div>
+    ${rightHtml ? `<div class="section-head__right">${rightHtml}</div>` : ''}
+  </div>`;
+}
+function linkArrow(href, label) {
+  return `<a class="text-link" href="${href}">${label}${icon('arrowRight')}</a>`;
+}
+function pageHero(o) {
+  const actions = o.actions ? `<div class="page-hero__actions">${o.actions}</div>` : '';
+  const desc = o.desc ? `<p class="page-hero__desc">${o.desc}</p>` : '';
+  return `<header class="page-hero${o.cls ? ' ' + o.cls : ''}"${o.style ? ` style="${o.style}"` : ''}>
+    <div class="page-hero__copy">${eyebrow(o.eyebrow || '', o.tone || 'gold')}<h1 class="page-hero__title">${o.title}</h1>${desc}</div>
+    ${actions}
+  </header>`;
+}
+function emptyState(ico, title, text, actionHtml) {
+  return `<div class="empty-state"><span class="empty-state__icon">${icon(ico)}</span><h3>${title}</h3><p>${text}</p>${actionHtml ? `<div class="empty-state__action">${actionHtml}</div>` : ''}</div>`;
+}
+
+/* ============================================================
+   SCOPE HELPERS
+   ============================================================ */
+function getScope(overrides) {
+  const f = App.filters;
+  return Object.assign({ period: f.period, category: f.category, shift: f.shift, role: f.role }, overrides || {});
+}
+function pendingCount() {
+  return Store.state.wins.filter(w => w.status === 'pending').length;
+}
+
+/* ============================================================
+   SHELL: SIDEBAR + TOPBAR
+   ============================================================ */
+function sidebarHTML(page) {
+  const groups = NAV_GROUPS.map(g => `
+    <div class="nav-group">
+      <div class="nav-label">${g.label}</div>
+      <div class="nav-list">
+        ${g.items.map(it => `
+          <a class="nav-item${it.id === page ? ' is-active' : ''}" href="${it.href}" ${it.id === page ? 'aria-current="page"' : ''}>
+            <span class="nav-item__ico">${icon(it.icon)}</span>
+            <span class="nav-item__txt"><strong>${it.label}</strong><small>${it.desc}</small></span>
+            ${it.badge ? `<span class="nav-badge" data-pending-badge>${pendingCount() || ''}</span>` : ''}
+          </a>`).join('')}
+      </div>
+    </div>`).join('');
+
+  return `
+    <div class="brand">
+      <a class="brand__link" href="index.html" aria-label="Thrive To Strive 95 home">
+        <span class="brand__badge"><img src="assets/img/mascot-badge.webp" width="58" height="58" alt="" decoding="async"></span>
+        <span class="brand__text">
+          <span class="brand__name"><span class="brand__thin">THRIVE TO</span><span class="brand__big">STRIVE 95</span></span>
+          <span class="brand__sub">BUILDING 1195 · EST. 1995</span>
+        </span>
+      </a>
+    </div>
+    <div class="season-strip"><span class="pulse-dot"></span><span>SEASON 2026</span><span class="season-strip__sep"></span><span>LIVE</span></div>
+    <nav class="nav" aria-label="Primary">${groups}</nav>
+    <div class="sidebar-foot">
+      <div class="side-card">
+        <div class="side-card__row">
+          <span class="side-card__ico">${icon('bolt')}</span>
+          <div><strong>Building 1195</strong><span>Neon standard. Est. 1995.</span></div>
+        </div>
+        <div class="side-card__meta"><span>4 shifts</span><span>5 metrics</span><span>Est. 95</span></div>
+        <button type="button" class="side-install" data-action="install-app" data-install-app>${icon('download')}<span>Add to Home Screen</span></button>
+      </div>
+    </div>`;
+}
+
+function syncChipHTML() {
+  const cs = (typeof CloudSync !== 'undefined') ? CloudSync.info() : null;
+  if (cs && cs.configured) {
+    let cls = 'local', ico = 'cloud', label = 'Cloud ready', title = 'Supabase cloud sync is ready. Open Data Vault to push or pull.';
+    if (cs.status === 'saving' || cs.status === 'loading') { cls = 'saving'; ico = 'cloudUpload'; label = cs.status === 'saving' ? 'Saving to cloud…' : 'Loading from cloud…'; title = 'Talking to Supabase…'; }
+    else if (cs.status === 'synced') { cls = 'connected'; ico = 'cloudCheck'; label = 'Cloud synced'; title = cs.lastPushedAt ? 'Last cloud push ' + fmtDateTime(cs.lastPushedAt) : 'Supabase cloud connected'; }
+    else if (cs.status === 'error') { cls = 'error'; ico = 'alertTriangle'; label = 'Cloud sync error'; title = cs.message || 'Supabase sync failed.'; }
+    return `<span class="sync-dot sync-dot--${cls}"></span>${icon(ico)}<span class="sync-pill__txt">${label}</span>`;
+  }
+  const c = Cloud.info();
+  let cls = 'local', ico = 'hardDrive', label = 'Local save', title = 'Data is saved in this browser. Open Data Vault to add OneDrive backup.';
+  if (c.status === 'connected') { cls = 'connected'; ico = 'cloudCheck'; label = 'OneDrive synced'; title = c.lastSavedAt ? 'Last folder backup ' + fmtDateTime(c.lastSavedAt) : 'OneDrive folder connected'; }
+  else if (c.status === 'saving') { cls = 'saving'; ico = 'cloudUpload'; label = 'Saving to OneDrive…'; title = 'Writing the backup file…'; }
+  else if (c.status === 'needs-permission') { cls = 'warn'; ico = 'cloud'; label = 'OneDrive — reconnect'; title = 'Click to open Data Vault and grant folder access again.'; }
+  else if (c.status === 'error') { cls = 'error'; ico = 'alertTriangle'; label = 'Backup needs attention'; title = c.message || 'Folder backup failed.'; }
+  else if (c.status === 'unsupported') { cls = 'local'; ico = 'hardDrive'; label = 'Local save'; title = 'Folder backup needs Chrome or Edge. Use Download backup in Data Vault.'; }
+  return `<span class="sync-dot sync-dot--${cls}"></span>${icon(ico)}<span class="sync-pill__txt">${label}</span>`;
+}
+
+function topbarHTML(page) {
+  const meta = PAGE_META[page] || PAGE_META.command;
+  return `
+    <button type="button" class="icon-btn menu-btn" data-action="toggle-sidebar" aria-label="Open navigation">${icon('menu')}</button>
+    <div class="topbar__crumb"><span class="topbar__bldg">BUILDING 1195</span><span class="topbar__slash">/</span><span class="topbar__page">${meta.title}</span></div>
+    <div class="topbar__spacer"></div>
+    <div class="topbar__actions">
+      <a class="sync-pill" id="syncPill" href="data.html" title="Backup status">${syncChipHTML()}</a>
+      <a class="icon-btn topbar__guide" href="guide.html" title="Field Guide" aria-label="Field Guide">${icon('bookOpen')}</a>
+      <button type="button" class="btn btn--gold btn--sm" data-action="open-win">${icon('plus')}<span>Record a Win</span></button>
+    </div>`;
+}
+
+function renderShell() {
+  const page = document.body.dataset.page || 'command';
+  const sidebar = document.getElementById('sidebar');
+  const topbar = document.getElementById('topbar');
+  if (sidebar) sidebar.innerHTML = sidebarHTML(page);
+  if (topbar) topbar.innerHTML = topbarHTML(page);
+}
+function updateSyncPill() {
+  const pill = document.getElementById('syncPill');
+  if (!pill) return;
+  const info = Cloud.info();
+  pill.innerHTML = syncChipHTML();
+  pill.dataset.status = info.status;
+  pill.title = info.message || (info.connected ? `Folder: ${info.folderName || 'OneDrive'} · ${info.lastSavedAt ? 'last saved ' + fmtDateTime(info.lastSavedAt) : 'not saved yet'}` : 'Backup status');
+}
+function updatePendingBadges() {
+  const n = pendingCount();
+  document.querySelectorAll('[data-pending-badge]').forEach(el => {
+    el.textContent = n ? String(n) : '';
+    el.classList.toggle('is-empty', !n);
+  });
+}
+function toggleSidebar(force) {
+  const open = typeof force === 'boolean' ? force : !document.body.classList.contains('sidebar-open');
+  document.body.classList.toggle('sidebar-open', open);
+  const scrim = document.querySelector('.sidebar-scrim');
+  if (scrim) scrim.classList.toggle('is-on', open);
+}
+
+/* ============================================================
+   FILTER BAR
+   ============================================================ */
+function filterSelect(name, label, ico, options, value) {
+  const f = App.filters;
+  const active = String(f[name]) !== String(DEFAULT_FILTERS[name]);
+  return `<label class="f-select${active ? ' is-active' : ''}">
+    <span class="f-select__label">${icon(ico)}${label}</span>
+    <span class="f-select__control">
+      <select data-filter="${name}" aria-label="${label}">
+        ${options.map(o => `<option value="${esc(o.v)}"${String(o.v) === String(value) ? ' selected' : ''}>${esc(o.l)}</option>`).join('')}
+      </select>
+      ${icon('chevronDown', 'f-select__chev')}
+    </span>
+  </label>`;
+}
+
+function filterBar(keys, summary) {
+  const f = App.filters;
+  const parts = [];
+  if (keys.includes('period')) {
+    parts.push(filterSelect('period', 'Period', 'calendar', PERIOD_ORDER.map(id => ({ v: id, l: PERIODS[id].label })), f.period));
+  }
+  if (keys.includes('category')) {
+    parts.push(filterSelect('category', 'Metric', 'target', [{ v: 'all', l: 'All Metrics' }].concat(CATEGORY_ORDER.map(id => ({ v: id, l: CATEGORIES[id].name }))), f.category));
+  }
+  if (keys.includes('shift')) {
+    parts.push(filterSelect('shift', 'Shift', 'zap', [{ v: 'all', l: 'All Shifts' }, { v: '1', l: 'Shift 1' }, { v: '2', l: 'Shift 2' }, { v: '3', l: 'Shift 3' }, { v: '4', l: 'Shift 4' }], String(f.shift)));
+  }
+  if (keys.includes('role')) {
+    parts.push(filterSelect('role', 'Designation', 'users', [{ v: 'all', l: 'All Designations' }].concat(ROLE_ORDER.map(r => ({ v: r, l: r }))), f.role));
+  }
+  const dirty = keys.some(k => String(f[k]) !== String(DEFAULT_FILTERS[k]));
+  return `<section class="filter-bar panel" aria-label="Board filters">
+    <div class="filter-bar__intro">
+      <span class="filter-bar__ico">${icon('sliders')}</span>
+      <div><span class="eyebrow">FILTER DECK</span><strong>${summary || 'Refine the board'}</strong></div>
+    </div>
+    <div class="filter-bar__fields" style="--cols:${parts.length}">${parts.join('')}</div>
+    <button type="button" class="filter-reset${dirty ? ' is-dirty' : ''}" data-action="reset-filters" ${dirty ? '' : 'disabled'} title="Reset all filters">${icon('rotateCcw')}<span>Reset</span></button>
+  </section>`;
+}
+
+/* ============================================================
+   CHARTS & SPARKLINES
+   ============================================================ */
+function sparkline(values, color, w, h) {
+  const width = w || 96, height = h || 30;
+  const nums = (values || []).map(v => Number(v) || 0);
+  if (nums.length < 2) return '';
+  const max = Math.max(...nums), min = Math.min(...nums), range = max - min || 1;
+  const pad = 3;
+  const pts = nums.map((v, i) => {
+    const x = pad + (i * (width - pad * 2)) / (nums.length - 1);
+    const y = height - pad - ((v - min) / range) * (height - pad * 2);
+    return [x, y];
+  });
+  const d = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
+  const area = `${d} L${pts[pts.length - 1][0].toFixed(1)} ${height - 1} L${pts[0][0].toFixed(1)} ${height - 1} Z`;
+  return `<svg class="spark" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" aria-hidden="true">
+    <path d="${area}" fill="${color}" opacity=".10"/>
+    <path d="${d}" fill="none" stroke="${color}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="${pts[pts.length - 1][0].toFixed(1)}" cy="${pts[pts.length - 1][1].toFixed(1)}" r="2.4" fill="${color}"/>
+  </svg>`;
+}
+
+function niceMax(v) {
+  if (!v || v <= 0) return 4;
+  const exp = Math.floor(Math.log10(v));
+  const base = Math.pow(10, exp);
+  const frac = v / base;
+  const steps = [1, 1.2, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10];
+  const chosen = steps.find(s => s >= frac - 1e-9) || 10;
+  return chosen * base;
+}
+
+/**
+ * Build a 12-month bar + line chart.
+ * series: monthlySeries() rows, catId: 'all' or a category id, period controls dimming.
+ */
+function buildChart(series, catId, period, opts) {
+  const o = opts || {};
+  const cat = catId !== 'all' ? CATEGORIES[catId] : null;
+  const color = cat ? cat.color : '#ffb31f';
+  const lineColor = cat ? '#ffe27a' : '#22e4ff';
+  const unit = cat ? cat.unit : 'pts';
+  const W = 880, H = 340, L = 58, R = 20, T = 26, B = 42;
+  const plotW = W - L - R, plotH = H - T - B;
+  const values = series.map(s => Math.max(0, s.value));
+  const max = niceMax(Math.max(...values, 0));
+  const active = (PERIODS[period] || PERIODS.ytd).activeMonths || [];
+  const stepX = plotW / 12;
+  const barW = Math.min(42, stepX * 0.5);
+  const baseY = T + plotH;
+  const peakIndex = values.reduce((best, v, i) => (v > values[best] ? i : best), 0);
+
+  const grid = [0, 1, 2, 3, 4].map(k => {
+    const y = T + plotH - (k / 4) * plotH;
+    const val = (max * k) / 4;
+    return `<line x1="${L}" y1="${y.toFixed(1)}" x2="${W - R}" y2="${y.toFixed(1)}" class="chart-grid"/>
+      <text x="${L - 10}" y="${(y + 4).toFixed(1)}" text-anchor="end" class="chart-axis">${k === 0 ? '0' : fmtCompact(val)}</text>`;
+  }).join('');
+
+  const bars = series.map((s, i) => {
+    const cx = L + stepX * (i + 0.5);
+    const v = values[i];
+    const h = (v / max) * plotH;
+    const x = cx - barW / 2;
+    const y = baseY - h;
+    const inScope = active.includes(i);
+    return `<g class="chart-bar${inScope ? '' : ' is-out'}${i === peakIndex && v > 0 ? ' is-peak' : ''}">
+      ${h > 0 ? `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(2, h).toFixed(1)}" rx="4" fill="url(#barGrad)"/>` : `<rect x="${x.toFixed(1)}" y="${(baseY - 2).toFixed(1)}" width="${barW.toFixed(1)}" height="2" rx="1" fill="rgba(255,255,255,.12)"/>`}
+    </g>`;
+  }).join('');
+
+  const points = series.map((s, i) => {
+    const cx = L + stepX * (i + 0.5);
+    const y = baseY - (values[i] / max) * plotH;
+    return [cx, y];
+  });
+  const linePath = points.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
+  const areaPath = `${linePath} L${points[points.length - 1][0].toFixed(1)} ${baseY} L${points[0][0].toFixed(1)} ${baseY} Z`;
+  const dots = points.map((p, i) => `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${active.includes(i) ? 3.4 : 2.2}" fill="#07121f" stroke="${lineColor}" stroke-width="2" class="chart-dot${active.includes(i) ? '' : ' is-out'}"/>`).join('');
+  const labels = series.map((s, i) => {
+    const cx = L + stepX * (i + 0.5);
+    return `<text x="${cx.toFixed(1)}" y="${H - 13}" text-anchor="middle" class="chart-xlabel${active.includes(i) ? '' : ' is-out'}">${s.label}</text>`;
+  }).join('');
+  const hits = series.map((s, i) => {
+    const x = L + stepX * i;
+    return `<rect x="${x.toFixed(1)}" y="${T}" width="${stepX.toFixed(1)}" height="${plotH}" fill="transparent" data-chart-i="${i}" class="chart-hit"/>`;
+  }).join('');
+
+  App.chart = { series, catId, unit };
+
+  const gradId = 'barGrad_' + (catId || 'all');
+  const areaId = 'areaGrad_' + (catId || 'all');
+  const glowId = 'barGlow_' + (catId || 'all');
+  return `<div class="chart-wrap">
+    <svg class="chart-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.aria || 'Monthly trend chart')}" preserveAspectRatio="xMidYMid meet">
+      <defs>
+        <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="${color}" stop-opacity="1"/>
+          <stop offset=".55" stop-color="${color}" stop-opacity=".62"/>
+          <stop offset="1" stop-color="${color}" stop-opacity=".12"/>
+        </linearGradient>
+        <linearGradient id="${areaId}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="${lineColor}" stop-opacity=".22"/>
+          <stop offset="1" stop-color="${lineColor}" stop-opacity="0"/>
+        </linearGradient>
+        <filter id="${glowId}" x="-20%" y="-30%" width="140%" height="160%"><feDropShadow dx="0" dy="0" stdDeviation="3" flood-color="${lineColor}" flood-opacity=".6"/></filter>
+      </defs>
+      ${grid}
+      <g style="--bar:url(#${gradId})">${bars.replace(/url\(#barGrad\)/g, `url(#${gradId})`)}</g>
+      <path d="${areaPath}" fill="url(#${areaId})"/>
+      <path d="${linePath}" fill="none" stroke="${lineColor}" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" opacity=".95" filter="url(#${glowId})"/>
+      ${dots}
+      ${labels}
+      ${hits}
+    </svg>
+    <div class="chart-tip" id="chartTip" hidden></div>
+  </div>`;
+}
+
+/**
+ * Big neon column chart for shift vs shift. Each item: { short, label, color, value, points }.
+ * opts: { mode: 'points' | 'value', catId, unit, unitShort, aria }
+ */
+function buildShiftColumns(items, opts) {
+  const o = opts || {};
+  const rows = (items || []).slice();
+  if (!rows.length) return '';
+  const isValue = o.mode === 'value';
+  const W = 760, H = 330, L = 62, R = 18, T = 64, B = 56;
+  const plotW = W - L - R, plotH = H - T - B, baseY = T + plotH;
+  const values = rows.map(r => Math.max(0, Number(r.value) || 0));
+  const max = niceMax(Math.max(...values, 0));
+  const stepX = plotW / rows.length;
+  const barW = Math.min(112, stepX * 0.5);
+  const peak = values.reduce((best, v, i) => (v > values[best] ? i : best), 0);
+  const grid = [0, 1, 2, 3, 4].map(k => {
+    const y = baseY - (k / 4) * plotH;
+    return `<line x1="${L}" y1="${y.toFixed(1)}" x2="${W - R}" y2="${y.toFixed(1)}" class="sbc-grid"/>
+      <text x="${L - 10}" y="${(y + 4).toFixed(1)}" text-anchor="end" class="sbc-axis">${k === 0 ? '0' : fmtCompact((max * k) / 4)}</text>`;
+  }).join('');
+  const bars = rows.map((r, i) => {
+    const v = values[i];
+    const h = (v / max) * plotH;
+    const cx = L + stepX * (i + 0.5);
+    const x = cx - barW / 2;
+    const y = baseY - h;
+    const gid = 'scGrad' + i, fid = 'scGlow' + i;
+    const isPeak = i === peak && v > 0;
+    const valText = isValue ? fmtValue(o.catId, v) : fmtInt(v);
+    const unitText = isValue ? (o.unitShort || o.unit || '') : 'pts';
+    return `<g class="sbc-col">
+      <defs>
+        <linearGradient id="${gid}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${r.color}" stop-opacity="1"/><stop offset=".55" stop-color="${r.color}" stop-opacity=".66"/><stop offset="1" stop-color="${r.color}" stop-opacity=".16"/></linearGradient>
+        <filter id="${fid}" x="-40%" y="-30%" width="180%" height="160%"><feDropShadow dx="0" dy="0" stdDeviation="4" flood-color="${r.color}" flood-opacity=".55"/></filter>
+      </defs>
+      ${isPeak ? `<g transform="translate(${(cx - 8).toFixed(1)},${Math.max(2, y - 46).toFixed(1)})" fill="#ffe27a"><path d="M8 0l2.3 5.7 5.7.6-4.4 3.9 1.4 5.6L8 12.6 3 15.8l1.4-5.6L0 6.3l5.7-.6z"/></g>` : ''}
+      <rect x="${x.toFixed(1)}" y="${(baseY - 2).toFixed(1)}" width="${barW.toFixed(1)}" height="2" rx="1" fill="rgba(255,255,255,.12)"/>
+      <rect x="${x.toFixed(1)}" y="${(baseY - Math.max(3, h)).toFixed(1)}" width="${barW.toFixed(1)}" height="${Math.max(3, h).toFixed(1)}" rx="7" fill="url(#${gid})" filter="url(#${fid})"/>
+      <rect x="${x.toFixed(1)}" y="${(baseY - Math.max(3, h)).toFixed(1)}" width="${barW.toFixed(1)}" height="3" rx="1.5" fill="#fff" opacity=".55"/>
+      <text x="${cx.toFixed(1)}" y="${Math.max(14, y - 13).toFixed(1)}" text-anchor="middle" class="sbc-value">${valText}<tspan class="sbc-unit" dx="3">${esc(unitText)}</tspan></text>
+      <text x="${cx.toFixed(1)}" y="${H - 27}" text-anchor="middle" class="sbc-label" fill="${r.color}">${esc(r.short || r.label)}</text>
+      <text x="${cx.toFixed(1)}" y="${H - 11}" text-anchor="middle" class="sbc-sub">${esc(r.label)} · ${fmtInt(r.points)} pts</text>
+    </g>`;
+  }).join('');
+  return `<div class="shift-chart-wrap"><svg class="shift-chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(o.aria || 'Shift comparison bar chart')}" preserveAspectRatio="xMidYMid meet">${grid}${bars}</svg></div>`;
+}
+
+/* ============================================================
+   MODAL, DRAWER, TOASTS
+   ============================================================ */
+const Modal = {
+  open(html, opts) {
+    const o = opts || {};
+    const root = document.getElementById('modalRoot');
+    App.modalLastFocus = document.activeElement;
+    root.innerHTML = `<div class="modal-overlay" data-modal-overlay>
+      <div class="modal modal--${o.size || 'md'}" role="dialog" aria-modal="true" aria-label="${esc(o.label || 'Dialog')}">${html}</div>
+    </div>`;
+    document.body.classList.add('modal-open');
+    const overlay = root.querySelector('.modal-overlay');
+    overlay.addEventListener('mousedown', e => { if (e.target === overlay) Modal.close(); });
+    requestAnimationFrame(() => {
+      const field = root.querySelector('[autofocus]') || root.querySelector('.modal input:not([type=hidden]), .modal select, .modal textarea, .modal button');
+      if (field) { try { field.focus({ preventScroll: true }); } catch (e) { field.focus(); } }
+    });
+  },
+  close() {
+    const root = document.getElementById('modalRoot');
+    if (!root || !root.innerHTML) return;
+    root.innerHTML = '';
+    document.body.classList.remove('modal-open');
+    const last = App.modalLastFocus;
+    App.modalLastFocus = null;
+    if (last && document.contains(last)) { try { last.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+  },
+  isOpen() { const root = document.getElementById('modalRoot'); return !!(root && root.innerHTML); }
+};
+
+const Drawer = {
+  open(html, label) {
+    const root = document.getElementById('drawerRoot');
+    App.drawerLastFocus = document.activeElement;
+    root.innerHTML = `<div class="drawer-overlay" data-action="close-drawer"></div>
+      <aside class="drawer" role="dialog" aria-modal="true" aria-label="${esc(label || 'Profile')}">${html}</aside>`;
+    document.body.classList.add('drawer-open');
+    requestAnimationFrame(() => {
+      const d = root.querySelector('.drawer');
+      if (d) d.classList.add('is-open');
+      const closeBtn = root.querySelector('[data-drawer-autofocus]');
+      if (closeBtn) { try { closeBtn.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+    });
+  },
+  close() {
+    const root = document.getElementById('drawerRoot');
+    if (!root || !root.innerHTML) return;
+    root.innerHTML = '';
+    document.body.classList.remove('drawer-open');
+    App.local.currentProfileId = null;
+    const last = App.drawerLastFocus;
+    App.drawerLastFocus = null;
+    if (last && document.contains(last)) { try { last.focus({ preventScroll: true }); } catch (e) { /* ignore */ } }
+  },
+  isOpen() { const root = document.getElementById('drawerRoot'); return !!(root && root.innerHTML); }
+};
+
+let toastSeq = 0;
+function dismissToast(id) {
+  const root = document.getElementById('toastRoot');
+  const node = root && root.querySelector(`[data-toast-id="${id}"]`);
+  App.toastActions.delete(id);
+  if (!node) return;
+  node.classList.add('is-leaving');
+  setTimeout(() => { if (node.parentNode) node.remove(); }, 190);
+}
+function toast(message, opts) {
+  const o = Object.assign({ type: 'success', duration: 4800 }, opts || {});
+  const root = document.getElementById('toastRoot');
+  if (!root) return;
+  const id = 'toast' + (++toastSeq);
+  if (o.action) App.toastActions.set(id, o.action);
+  const ico = o.icon || (o.type === 'error' ? 'alertTriangle' : o.type === 'info' ? 'info' : 'checkCircle');
+  const el = document.createElement('div');
+  el.className = `toast toast--${o.type}`;
+  el.dataset.toastId = id;
+  el.setAttribute('role', o.type === 'error' ? 'alert' : 'status');
+  el.innerHTML = `<span class="toast__ico">${icon(ico)}</span><span class="toast__msg">${esc(message)}</span>
+    ${o.action ? `<button type="button" class="toast__action" data-toast-act="${id}">${esc(o.action.label)}</button>` : ''}
+    <button type="button" class="toast__close" data-toast-close="${id}" aria-label="Dismiss">${icon('x')}</button>`;
+  root.appendChild(el);
+  while (root.children.length > 3) root.firstElementChild.remove();
+  setTimeout(() => dismissToast(id), o.duration || 4800);
+}
+
+/* ============================================================
+   RECORD A WIN MODAL
+   ============================================================ */
+function metricOptionsHTML(selected) {
+  return CATEGORY_ORDER.map(id => `<option value="${id}"${id === selected ? ' selected' : ''}>${esc(CATEGORIES[id].name)}</option>`).join('');
+}
+function employeeOptionsHTML(selected) {
+  const list = Store.state.employees.slice().sort((a, b) => a.shift - b.shift || ROLE_ORDER.indexOf(a.role) - ROLE_ORDER.indexOf(b.role) || a.name.localeCompare(b.name));
+  return list.map(e => `<option value="${esc(e.id)}"${e.id === selected ? ' selected' : ''}>${esc(e.name)} · S${e.shift} · ${esc(e.role)}</option>`).join('');
+}
+
+function openWinModal(opts) {
+  const o = opts || {};
+  let catId = o.categoryId || (App.filters.category !== 'all' ? App.filters.category : 'ftw');
+  if (!CATEGORIES[catId]) catId = 'ftw';
+  const empId = o.employeeId || '';
+  const cat = CATEGORIES[catId];
+  const html = `
+    <div class="modal-head">
+      <span class="modal-head__ico">${icon('bolt')}</span>
+      <div class="modal-head__copy"><span class="eyebrow">NEW ENTRY</span><h2>Record a Win</h2><p>Log a result for any teammate. Points update as you type.</p></div>
+      <button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">${icon('x')}</button>
+    </div>
+    <form id="winForm" class="win-form" novalidate autocomplete="off">
+      <div class="win-form__grid">
+        <div class="win-form__fields">
+          <label class="field">
+            <span class="field__label">Teammate</span>
+            <span class="field__control field__control--select"><select name="employeeId" id="winEmployee" required>${employeeOptionsHTML(empId)}</select>${icon('chevronDown')}</span>
+          </label>
+          <div class="field-row">
+            <label class="field">
+              <span class="field__label">Metric</span>
+              <span class="field__control field__control--select"><select name="categoryId" id="winCat" required>${metricOptionsHTML(catId)}</select>${icon('chevronDown')}</span>
+            </label>
+            <label class="field">
+              <span class="field__label">Date</span>
+              <input class="input" type="date" name="date" id="winDate" value="${TODAY_ISO}" min="${SEASON}-01-01" max="${TODAY_ISO}" required>
+            </label>
+          </div>
+          <div class="field">
+            <span class="field__label">Quantity <span class="field__hint" id="winUnitHint"></span></span>
+            <div class="qty-control">
+              <button type="button" class="qty-btn" data-action="win-step" data-step="-1" aria-label="Decrease quantity">${icon('minus')}</button>
+              <input type="number" name="value" id="winValue" value="${cat.defaultQty}" step="${cat.step}" min="${cat.step}" inputmode="decimal" required aria-label="Quantity">
+              <span class="qty-unit" id="winUnit"></span>
+              <button type="button" class="qty-btn" data-action="win-step" data-step="1" aria-label="Increase quantity">${icon('plus')}</button>
+            </div>
+            <span class="field__help" id="winRateHelp"></span>
+          </div>
+          <label class="field">
+            <span class="field__label">Win note <small>optional</small></span>
+            <textarea class="input" name="note" id="winNote" rows="2" maxlength="180" placeholder="What happened? Keep it specific, for example: Cleared the jam on Pack Line 2 before cut-off."></textarea>
+          </label>
+          <fieldset class="field field--status">
+            <legend class="field__label">Verification</legend>
+            <div class="segmented segmented--2">
+              <label><input type="radio" name="status" value="pending" checked><span>${icon('inbox')}<b>Needs review</b><small>Goes to Review Queue</small></span></label>
+              <label><input type="radio" name="status" value="approved"><span>${icon('checkCircle')}<b>Verify now</b><small>Counts on boards now</small></span></label>
+            </div>
+          </fieldset>
+          <p class="form-error" id="winError" role="alert" hidden></p>
+        </div>
+        <aside class="win-preview" id="winPreview" aria-live="polite"></aside>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn--ghost" data-action="close-modal">Cancel</button>
+        <button type="submit" class="btn btn--gold">${icon('bolt')}<span>Log this Win</span></button>
+      </div>
+    </form>`;
+  Modal.open(html, { size: 'xl', label: 'Record a Win' });
+  const form = document.getElementById('winForm');
+  if (!form) return;
+  form.addEventListener('change', e => {
+    if (e.target.id === 'winCat') syncWinMetric(true); else updateWinPreview();
+  });
+  form.addEventListener('input', e => { if (e.target.id !== 'winCat') updateWinPreview(); });
+  syncWinMetric(true);
+}
+
+function syncWinMetric(forceDefault) {
+  const form = document.getElementById('winForm');
+  if (!form) return;
+  const cat = CATEGORIES[form.winCat.value] || CATEGORIES.ftw;
+  const val = form.winValue;
+  const changed = form.dataset.lastCat !== cat.id;
+  val.step = String(cat.step);
+  val.min = String(cat.step);
+  if (forceDefault || changed || !val.value || !(Number(val.value) > 0)) val.value = cat.defaultQty;
+  form.dataset.lastCat = cat.id;
+  const unitEl = document.getElementById('winUnit');
+  const hintEl = document.getElementById('winUnitHint');
+  const helpEl = document.getElementById('winRateHelp');
+  if (unitEl) unitEl.textContent = cat.unit;
+  if (hintEl) hintEl.textContent = cat.unit;
+  if (helpEl) helpEl.textContent = `${cat.rateLabel} — ${cat.rateHelp}`;
+  updateWinPreview();
+}
+
+function updateWinPreview() {
+  const form = document.getElementById('winForm');
+  const box = document.getElementById('winPreview');
+  if (!form || !box) return;
+  const cat = CATEGORIES[form.winCat.value] || CATEGORIES.ftw;
+  const raw = parseFloat(form.winValue.value);
+  const val = Number.isFinite(raw) && raw > 0 ? raw : 0;
+  const pts = calcPoints(cat.id, normalizeValue(cat.id, val));
+  const emp = Store.state.employees.find(e => e.id === form.winEmployee.value) || null;
+  const statusInput = form.querySelector('input[name="status"]:checked');
+  const status = statusInput ? statusInput.value : 'pending';
+  box.style.setProperty('--c', cat.color);
+  box.style.setProperty('--c-rgb', cat.rgb);
+  box.innerHTML = `
+    <div class="preview-eyebrow">${icon('sparkles')} IMPACT PREVIEW</div>
+    <div class="preview-metric"><span class="preview-metric__ico">${icon(cat.icon)}</span><div><strong>${esc(cat.name)}</strong><small>${esc(cat.rateLabel)}</small></div></div>
+    <div class="preview-points"><span class="preview-plus">+</span><span class="preview-num">${fmtInt(pts)}</span><span class="preview-unit">pts</span></div>
+    <p class="preview-calc">${val > 0 ? `${fmtValue(cat.id, normalizeValue(cat.id, val))} ${esc(val === 1 ? cat.unitOne : cat.unit)} × ${cat.rate} = ${fmtInt(pts)} Strive Points` : 'Enter a quantity to see the points.'}</p>
+    <div class="preview-divider"></div>
+    <div class="preview-person">${emp ? avatar(emp, 'md') : ''}<div><strong>${emp ? esc(emp.name) : 'Choose a teammate'}</strong>${emp ? `<span>${esc(emp.role)} · Shift ${emp.shift}</span>` : ''}</div></div>
+    <div class="preview-note preview-note--${status}">${icon(status === 'approved' ? 'checkCircle' : 'inbox')}<span>${status === 'approved' ? 'Counts on all boards immediately.' : 'Waits in the Review Queue until verified.'}</span></div>
+    <div class="preview-tip">${icon('info')}<span>Only verified wins count toward rankings, targets, and honors.</span></div>`;
+}
+
+function showFormError(id, message) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.textContent = message;
+  el.hidden = false;
+  if (el.scrollIntoView) { try { el.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) { /* ignore */ } }
+}
+
+function submitWinForm(form) {
+  const errEl = document.getElementById('winError');
+  if (errEl) errEl.hidden = true;
+  const employeeId = form.winEmployee.value;
+  const categoryId = form.winCat.value;
+  const date = form.winDate.value;
+  const rawVal = parseFloat(form.winValue.value);
+  const note = String(form.winNote.value || '').trim();
+  const statusInput = form.querySelector('input[name="status"]:checked');
+  const status = statusInput ? statusInput.value : 'pending';
+  const emp = Store.state.employees.find(e => e.id === employeeId);
+  const cat = CATEGORIES[categoryId];
+  if (!emp) return showFormError('winError', 'Choose a teammate for this win.');
+  if (!cat) return showFormError('winError', 'Choose a metric for this win.');
+  if (!Number.isFinite(rawVal) || rawVal <= 0) return showFormError('winError', 'Enter a quantity greater than zero.');
+  if (rawVal > 100000) return showFormError('winError', 'That quantity is too large. Check the number and try again.');
+  if (!date || date < `${SEASON}-01-01` || date > TODAY_ISO) return showFormError('winError', `Choose a date between Jan 1, 2026 and ${fmtDate(TODAY_ISO)}.`);
+  if (note.length > 180) return showFormError('winError', 'Keep the win note to 180 characters or fewer.');
+  const value = normalizeValue(categoryId, rawVal);
+  const points = calcPoints(categoryId, value);
+  if (value <= 0 || points <= 0) return showFormError('winError', 'Enter a quantity that earns at least one point.');
+  const win = {
+    id: Store.newId('W', Store.state.wins), employeeId, categoryId, value, points,
+    note, date, status, createdAt: nowISO(), reviewedAt: status === 'approved' ? nowISO() : null
+  };
+  Store.mutate(s => {
+    s.wins.push(win);
+    const text = status === 'approved'
+      ? `Verified ${cat.short} for ${emp.name} · +${points} pts`
+      : `Logged ${cat.short} for ${emp.name} · awaiting review`;
+    s.activity.unshift(makeActivity(status === 'approved' ? 'approve' : 'win', text, { winId: win.id, employeeId, categoryId }));
+    s.activity = s.activity.slice(0, 200);
+  });
+  Modal.close();
+  renderPage({ preserve: true });
+  if (status === 'pending') {
+    toast(`Win logged for ${emp.name}. Sent to the Review Queue.`, {
+      type: 'info', icon: 'inbox',
+      action: { label: 'Review queue', run: () => { location.href = 'review.html'; } }
+    });
+  } else {
+    toast(`Win verified for ${emp.name} · +${fmtInt(points)} pts`, {
+      type: 'success', icon: 'checkCircle',
+      action: { label: 'View profile', run: () => openProfileDrawer(employeeId) }
+    });
+  }
+}
+
+/* ============================================================
+   TEAMMATE MODAL
+   ============================================================ */
+function openEmployeeModal(empId, opts) {
+  const o = opts || {};
+  const emp = empId ? Store.state.employees.find(e => e.id === empId) : null;
+  App.local.editReturnProfile = (o.returnProfile && emp) ? emp.id : null;
+  const shiftOpts = [1, 2, 3, 4].map(n => `<option value="${n}"${(emp ? emp.shift : 1) === n ? ' selected' : ''}>Shift ${n}</option>`).join('');
+  const roleOpts = ROLE_ORDER.map(r => `<option value="${esc(r)}"${(emp ? emp.role : 'Technician') === r ? ' selected' : ''}>${esc(r)}</option>`).join('');
+  const html = `
+    <div class="modal-head">
+      <span class="modal-head__ico">${icon(emp ? 'edit' : 'userPlus')}</span>
+      <div class="modal-head__copy"><span class="eyebrow">${emp ? 'EDIT PROFILE' : 'NEW TEAMMATE'}</span><h2>${emp ? 'Edit Teammate' : 'Add a Teammate'}</h2><p>${emp ? 'Update name, shift, or designation. Wins stay attached.' : 'Register a new person on Building 1195’s roster.'}</p></div>
+      <button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">${icon('x')}</button>
+    </div>
+    <form id="employeeForm" class="employee-form" novalidate autocomplete="off">
+      <input type="hidden" name="empId" value="${emp ? esc(emp.id) : ''}">
+      <label class="field">
+        <span class="field__label">Full name</span>
+        <input class="input" type="text" name="name" id="empName" value="${emp ? esc(emp.name) : ''}" placeholder="For example: Jordan Fields" maxlength="60" required autofocus>
+      </label>
+      <div class="field-row">
+        <label class="field">
+          <span class="field__label">Shift</span>
+          <span class="field__control field__control--select"><select name="shift" id="empShift">${shiftOpts}</select>${icon('chevronDown')}</span>
+        </label>
+        <label class="field">
+          <span class="field__label">Designation</span>
+          <span class="field__control field__control--select"><select name="role" id="empRole">${roleOpts}</select>${icon('chevronDown')}</span>
+        </label>
+      </div>
+      <p class="field__help">${icon('info')} Designations: Technician, Tech Specialist, Team Lead, and Designate.</p>
+      <p class="form-error" id="empError" role="alert" hidden></p>
+      <div class="modal-foot">
+        <button type="button" class="btn btn--ghost" data-action="close-modal">Cancel</button>
+        <button type="submit" class="btn btn--gold">${icon(emp ? 'save' : 'userPlus')}<span>${emp ? 'Save Changes' : 'Add Teammate'}</span></button>
+      </div>
+    </form>`;
+  Modal.open(html, { size: 'md', label: emp ? 'Edit Teammate' : 'Add a Teammate' });
+}
+
+function submitEmployeeForm(form) {
+  const errEl = document.getElementById('empError');
+  if (errEl) errEl.hidden = true;
+  const id = String(form.empId.value || '');
+  const name = String(form.empName.value || '').trim().replace(/\s+/g, ' ');
+  const shift = Number(form.empShift.value);
+  const role = form.empRole.value;
+  if (name.length < 2) return showFormError('empError', 'Enter the teammate’s full name.');
+  if (name.length > 60) return showFormError('empError', 'Keep the name to 60 characters or fewer.');
+  if (![1, 2, 3, 4].includes(shift)) return showFormError('empError', 'Choose a shift from 1 to 4.');
+  if (!ROLES[role]) return showFormError('empError', 'Choose a valid designation.');
+  const dup = Store.state.employees.some(e => e.id !== id && e.name.toLowerCase() === name.toLowerCase());
+  if (dup) return showFormError('empError', 'A teammate with that name already exists.');
+  const returnProfile = App.local.editReturnProfile;
+  let targetId = id;
+  let wasEdit = false;
+  if (id) {
+    const existing = Store.state.employees.find(e => e.id === id);
+    if (!existing) return showFormError('empError', 'That teammate could not be found.');
+    wasEdit = true;
+    Store.mutate(s => {
+      const e = s.employees.find(x => x.id === id);
+      const changes = [];
+      if (e.name !== name) changes.push('name');
+      if (e.shift !== shift) changes.push('shift');
+      if (e.role !== role) changes.push('designation');
+      e.name = name; e.shift = shift; e.role = role;
+      s.activity.unshift(makeActivity('team', `Updated ${name}${changes.length ? ' · ' + changes.join(', ') : ''}`));
+      s.activity = s.activity.slice(0, 200);
+    });
+  } else {
+    targetId = Store.newId('E', Store.state.employees);
+    Store.mutate(s => {
+      s.employees.push({ id: targetId, name, shift, role });
+      s.activity.unshift(makeActivity('team', `Added ${name} to Shift ${shift} as ${role}`));
+      s.activity = s.activity.slice(0, 200);
+    });
+  }
+  Modal.close();
+  App.local.editReturnProfile = null;
+  if (wasEdit && returnProfile === id) {
+    renderPage({ preserve: true });
+    openProfileDrawer(id);
+  } else {
+    renderPage({ preserve: true });
+  }
+  toast(wasEdit ? `${name} updated` : `${name} added to Shift ${shift}`, {
+    type: 'success', icon: wasEdit ? 'save' : 'userPlus',
+    action: wasEdit ? { label: 'View profile', run: () => openProfileDrawer(targetId) } : null
+  });
+}
+
+/* ============================================================
+   PROFILE DRAWER
+   ============================================================ */
+function openProfileDrawer(empId) {
+  const emp = Store.state.employees.find(e => e.id === empId);
+  if (!emp) { toast('That teammate could not be found.', { type: 'error' }); return; }
+  App.local.currentProfileId = emp.id;
+  Drawer.open(profileDrawerHTML(emp), `${emp.name} profile`);
+}
+
+function profileDrawerHTML(emp) {
+  const sm = SHIFT_META[emp.shift] || SHIFT_META[1];
+  const stats = employeeSeason(emp.id);
+  const allCount = Store.state.employees.length;
+  const totalPoints = stats.sum.points;
+  const recent = stats.wins.slice().sort((a, b) => String(b.date + (b.createdAt || '')).localeCompare(String(a.date + (a.createdAt || '')))).slice(0, 7);
+
+  const metricRows = CATEGORY_ORDER.map(id => {
+    const cat = CATEGORIES[id];
+    const m = stats.sum.metrics[id];
+    const share = totalPoints > 0 ? Math.round((m.points / totalPoints) * 100) : 0;
+    return `<div class="pd-metric" style="--c:${cat.color};--c-rgb:${cat.rgb}">
+      <span class="pd-metric__ico">${icon(cat.icon)}</span>
+      <div class="pd-metric__body">
+        <div class="pd-metric__top"><span>${esc(cat.short)}</span><b>${fmtValue(id, m.value)} ${esc(cat.unit)}</b></div>
+        <div class="pd-metric__bar"><i style="width:${share}%"></i></div>
+        <div class="pd-metric__sub"><span>${m.wins} win${m.wins === 1 ? '' : 's'}</span><span>${fmtInt(m.points)} pts</span></div>
+      </div>
+    </div>`;
+  }).join('');
+
+  const timeline = recent.length ? recent.map(w => {
+    const cat = CATEGORIES[w.categoryId];
+    return `<div class="pd-win">
+      <span class="pd-win__ico" style="--c:${cat.color};--c-rgb:${cat.rgb}">${icon(cat.icon)}</span>
+      <div class="pd-win__main">
+        <div class="pd-win__top"><strong>${esc(cat.short)} · ${fmtValue(w.categoryId, w.value)} ${esc(cat.unit)}</strong><span class="pd-win__pts">+${fmtInt(w.points)} pts</span></div>
+        <p>${esc(w.note || 'No note added.')}</p>
+        <div class="pd-win__meta"><span>${fmtDate(w.date)}</span>${statusChip(w.status, true)}</div>
+      </div>
+    </div>`;
+  }).join('') : emptyState('bolt', 'No wins yet', 'Log a first win for this teammate to start their season.', '');
+
+  return `
+    <div class="drawer-head" style="--c:${sm.color};--c-rgb:${sm.rgb}">
+      <button type="button" class="icon-btn drawer-close" data-action="close-drawer" aria-label="Close profile" data-drawer-autofocus>${icon('x')}</button>
+      <span class="eyebrow">TEAMMATE PROFILE // SEASON 2026</span>
+      <div class="pd-identity">
+        ${avatar(emp, 'xl')}
+        <div class="pd-identity__text">
+          <h2>${esc(emp.name)}</h2>
+          <div class="badge-row">${roleBadge(emp.role)}${shiftChip(emp.shift)}</div>
+        </div>
+      </div>
+      <div class="pd-rankline">${icon('trophy')} <span>Season rank <strong>#${stats.row ? stats.row.rank : '—'}</strong> of ${allCount}</span>${stats.pendingCount ? `<span class="pd-pending">${icon('clock')}${stats.pendingCount} pending</span>` : ''}</div>
+    </div>
+    <div class="drawer-body">
+      <div class="pd-stats">
+        <div><span>Strive Points</span><strong>${fmtInt(totalPoints)}</strong><small>2026 season</small></div>
+        <div><span>Verified Wins</span><strong>${fmtInt(stats.sum.wins)}</strong><small>${stats.pendingCount} awaiting review</small></div>
+        <div><span>Avg / Win</span><strong>${stats.sum.wins ? fmtInt(totalPoints / stats.sum.wins) : '0'}</strong><small>points per win</small></div>
+      </div>
+      <div class="pd-section-head"><h3>Metric Breakdown</h3><span>Share of points</span></div>
+      <div class="pd-metrics">${metricRows}</div>
+      <div class="pd-section-head"><h3>Recent Wins</h3><span>${stats.wins.length} total entries</span></div>
+      <div class="pd-timeline">${timeline}</div>
+    </div>
+    <div class="drawer-foot">
+      <button type="button" class="btn btn--ghost" data-action="edit-employee" data-id="${esc(emp.id)}" data-return-profile="1">${icon('edit')}<span>Edit</span></button>
+      <button type="button" class="btn btn--gold" data-action="open-win" data-employee="${esc(emp.id)}">${icon('bolt')}<span>Log a Win</span></button>
+    </div>`;
+}
+
+/* ============================================================
+   REVIEW ACTIONS + UNDO
+   ============================================================ */
+function reviewWins(ids, nextStatus) {
+  const idSet = new Set(ids || []);
+  if (!idSet.size) return;
+  const snapshots = [];
+  const actIds = [];
+  const names = [];
+  let points = 0;
+  const now = nowISO();
+  Store.mutate(s => {
+    s.wins.forEach(w => {
+      if (!idSet.has(w.id) || w.status !== 'pending') return;
+      snapshots.push({ id: w.id, status: w.status, reviewedAt: w.reviewedAt || null });
+      w.status = nextStatus;
+      w.reviewedAt = now;
+      const emp = s.employees.find(e => e.id === w.employeeId);
+      const cat = CATEGORIES[w.categoryId];
+      const nm = emp ? emp.name : 'Teammate';
+      if (nextStatus === 'approved') points += w.points;
+      names.push(nm);
+      const act = makeActivity(
+        nextStatus === 'approved' ? 'approve' : 'reject',
+        nextStatus === 'approved' ? `Verified ${cat.short} for ${nm} · +${w.points} pts` : `Returned ${cat.short} for ${nm} · needs more detail`,
+        { winId: w.id }
+      );
+      actIds.push(act.id);
+      s.activity.unshift(act);
+    });
+    s.activity = s.activity.slice(0, 200);
+  });
+  ids.forEach(id => App.local.queueSelected.delete(id));
+  if (!snapshots.length) {
+    refreshCurrentPage();
+    toast('That win was already reviewed.', { type: 'info', icon: 'info' });
+    return;
+  }
+  refreshCurrentPage();
+  const undo = () => {
+    Store.mutate(s => {
+      snapshots.forEach(sn => {
+        const w = s.wins.find(x => x.id === sn.id);
+        if (w) { w.status = sn.status; w.reviewedAt = sn.reviewedAt; }
+      });
+      s.activity = s.activity.filter(a => !actIds.includes(a.id));
+    });
+    refreshCurrentPage();
+    toast('Review undone. The win is back in the queue.', { type: 'info', icon: 'rotateCcw' });
+  };
+  let msg;
+  if (snapshots.length === 1) {
+    msg = nextStatus === 'approved' ? `Win verified for ${names[0]} · +${fmtInt(points)} pts` : `Win returned for ${names[0]}`;
+  } else {
+    msg = nextStatus === 'approved' ? `${snapshots.length} wins verified · +${fmtInt(points)} pts` : `${snapshots.length} wins returned`;
+  }
+  toast(msg, {
+    type: nextStatus === 'approved' ? 'success' : 'info',
+    icon: nextStatus === 'approved' ? 'checkCircle' : 'rotateCcw',
+    action: { label: 'Undo', run: undo }
+  });
+}
+
+/* ============================================================
+   PAGE RENDERING
+   ============================================================ */
+function renderPage(opts) {
+  const o = opts || {};
+  const page = document.body.dataset.page || 'command';
+  const main = document.getElementById('main');
+  if (!main) return;
+  const fn = TTS.pages[page];
+  const y = window.scrollY;
+  main.classList.toggle('no-anim', !!o.preserve);
+  if (fn) {
+    try { main.innerHTML = fn(); }
+    catch (err) {
+      console.error('Page render failed:', err);
+      main.innerHTML = `<div class="page"><div class="panel">${emptyState('alertTriangle', 'This page could not be drawn', esc(err.message || 'Unexpected error'))}</div></div>`;
+    }
+  } else {
+    main.innerHTML = `<div class="page"><div class="panel">${emptyState('compass', 'Page not found', 'This page is not registered.')}</div></div>`;
+  }
+  updateSyncPill();
+  updatePendingBadges();
+  if (o.preserve && typeof window.scrollTo === 'function') window.scrollTo(0, y);
+}
+
+function refreshCurrentPage() { renderPage({ preserve: true }); }
+
+/* ============================================================
+   BASE ACTIONS
+   ============================================================ */
+Object.assign(TTS.actions, {
+  'install-app': async () => {
+    if (installPrompt) {
+      try {
+        installPrompt.prompt();
+        const choice = await installPrompt.userChoice;
+        if (choice && choice.outcome === 'accepted') toast('App installed. Open Thrive To Strive 95 from your home screen.', { type: 'success', icon: 'download' });
+      } catch (err) { /* the browser can dismiss the prompt */ }
+      installPrompt = null;
+      return;
+    }
+    const ua = navigator.userAgent || '';
+    const isIOS = /iPad|iPhone|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    toast(isIOS ? 'On iPhone or iPad: tap the Share button, then Add to Home Screen.' : 'Open your browser menu and choose Install app or Add to Home screen.', { type: 'info', icon: 'download', duration: 7000 });
+  },
+  'toggle-sidebar': () => toggleSidebar(),
+  'close-sidebar': () => toggleSidebar(false),
+  'close-modal': () => Modal.close(),
+  'close-drawer': () => Drawer.close(),
+  'open-win': el => {
+    const employeeId = el.dataset.employee || '';
+    const categoryId = el.dataset.cat || '';
+    if (Drawer.isOpen()) Drawer.close();
+    openWinModal({ employeeId, categoryId });
+  },
+  'open-add-employee': () => openEmployeeModal(null),
+  'edit-employee': el => {
+    const id = el.dataset.id;
+    const fromProfile = el.dataset.returnProfile === '1' || Drawer.isOpen();
+    if (Drawer.isOpen()) Drawer.close();
+    openEmployeeModal(id, { returnProfile: fromProfile });
+  },
+  'open-profile': el => openProfileDrawer(el.dataset.id),
+  'approve-win': el => reviewWins([el.dataset.id], 'approved'),
+  'reject-win': el => reviewWins([el.dataset.id], 'rejected'),
+  'pick-metric': el => {
+    const cat = el.dataset.cat;
+    App.filters.category = App.filters.category === cat ? 'all' : cat;
+    saveFilters();
+    App.local.queueSelected.clear();
+    App.local.queuePage = 1;
+    renderPage({ preserve: true });
+  },
+  'reset-filters': () => {
+    App.filters = Object.assign({}, DEFAULT_FILTERS);
+    saveFilters();
+    App.local.queueSelected.clear();
+    App.local.queuePage = 1;
+    renderPage({ preserve: true });
+  },
+  'win-step': el => {
+    const form = document.getElementById('winForm');
+    if (!form) return;
+    const cat = CATEGORIES[form.winCat.value] || CATEGORIES.ftw;
+    const dir = Number(el.dataset.step) || 1;
+    const cur = parseFloat(form.winValue.value) || 0;
+    let next = Math.round((cur + dir * cat.step) * 100) / 100;
+    next = Math.max(cat.step, next);
+    form.winValue.value = normalizeValue(cat.id, next);
+    updateWinPreview();
+  }
+});
+
+/* ============================================================
+   GLOBAL EVENT DELEGATION
+   ============================================================ */
+function bindGlobalEvents() {
+  document.addEventListener('click', e => {
+    const toastAct = e.target.closest('[data-toast-act]');
+    if (toastAct) {
+      const id = toastAct.dataset.toastAct;
+      const action = App.toastActions.get(id);
+      dismissToast(id);
+      if (action && typeof action.run === 'function') action.run();
+      return;
+    }
+    const toastClose = e.target.closest('[data-toast-close]');
+    if (toastClose) { dismissToast(toastClose.dataset.toastClose); return; }
+
+    const el = e.target.closest('[data-action]');
+    if (!el) return;
+    const action = el.dataset.action;
+    const fn = TTS.actions[action];
+    if (fn) {
+      if (el.tagName === 'A') e.preventDefault();
+      fn(el, e);
+    }
+  });
+
+  document.addEventListener('change', e => {
+    const t = e.target;
+    if (t.matches && t.matches('[data-filter]')) {
+      const key = t.dataset.filter;
+      App.filters[key] = t.value;
+      saveFilters();
+      App.local.queueSelected.clear();
+      App.local.queuePage = 1;
+      App.local.metricPage = 1;
+      renderPage({ preserve: true });
+      return;
+    }
+    if (t.matches && t.matches('[data-metric-status]')) {
+      App.local.metricStatus = t.value;
+      App.local.metricPage = 1;
+      renderPage({ preserve: true });
+      return;
+    }
+    TTS.changeHandlers.forEach(fn => { try { fn(t, e); } catch (err) { console.error(err); } });
+  });
+
+  document.addEventListener('input', e => {
+    const t = e.target;
+    if (!t.matches || !t.matches('[data-search]')) return;
+    const key = t.dataset.search;
+    const val = t.value;
+    const pos = t.selectionStart;
+    if (key === 'lbSearch') App.local.lbSearch = val;
+    else if (key === 'rosterSearch') App.local.rosterSearch = val;
+    else if (key === 'metricSearch') { App.local.metricSearch = val; App.local.metricPage = 1; }
+    else if (key === 'queueSearch') { App.local.queueSearch = val; App.local.queuePage = 1; }
+    else return;
+    renderPage({ preserve: true });
+    const next = document.querySelector(`[data-search="${key}"]`);
+    if (next) {
+      next.focus();
+      try { next.setSelectionRange(pos, pos); } catch (err) { /* ignore */ }
+    }
+  });
+
+  document.addEventListener('submit', e => {
+    const form = e.target;
+    if (form.id === 'winForm') { e.preventDefault(); submitWinForm(form); return; }
+    if (form.id === 'employeeForm') { e.preventDefault(); submitEmployeeForm(form); return; }
+    TTS.submitHandlers.forEach(fn => {
+      if (form.dataset.submitHandled === '1') return;
+      try {
+        const handled = fn(form, e);
+        if (handled) { e.preventDefault(); form.dataset.submitHandled = '1'; setTimeout(() => { delete form.dataset.submitHandled; }, 0); }
+      } catch (err) { console.error(err); }
+    });
+  });
+
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape') {
+      if (Modal.isOpen()) { Modal.close(); return; }
+      if (Drawer.isOpen()) { Drawer.close(); return; }
+      if (document.body.classList.contains('sidebar-open')) toggleSidebar(false);
+      return;
+    }
+    if (e.key === 'Tab') {
+      const root = Modal.isOpen()
+        ? document.querySelector('#modalRoot .modal')
+        : Drawer.isOpen() ? document.querySelector('#drawerRoot .drawer') : null;
+      if (!root) return;
+      const focusables = [...root.querySelectorAll('a[href], button:not([disabled]), input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])')]
+        .filter(el => el.offsetParent !== null);
+      if (!focusables.length) return;
+      const first = focusables[0], last = focusables[focusables.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    }
+  });
+
+  document.addEventListener('pointermove', e => {
+    const tip = document.getElementById('chartTip');
+    if (!tip) return;
+    const hit = e.target.closest ? e.target.closest('[data-chart-i]') : null;
+    const wrap = tip.closest('.chart-wrap');
+    if (!hit || !wrap || !wrap.contains(hit) || !App.chart) { tip.hidden = true; return; }
+    const i = Number(hit.dataset.chartI);
+    const row = App.chart.series[i];
+    if (!row) { tip.hidden = true; return; }
+    const cat = App.chart.catId !== 'all' ? CATEGORIES[App.chart.catId] : null;
+    const valueText = cat ? `${fmtValue(cat.id, row.value)} ${cat.unit}` : `${fmtInt(row.points)} pts`;
+    tip.innerHTML = `<div class="chart-tip__head"><span>${row.label} ${SEASON}</span><strong>${valueText}</strong></div>
+      <div class="chart-tip__row">${cat ? `<span>${fmtInt(row.points)} Strive Points</span>` : `<span>${fmtCompact(row.value)} pts</span>`}<span>${row.wins} verified win${row.wins === 1 ? '' : 's'}</span></div>`;
+    tip.hidden = false;
+    const wr = wrap.getBoundingClientRect();
+    const hr = hit.getBoundingClientRect();
+    let left = hr.left - wr.left + hr.width / 2 - tip.offsetWidth / 2;
+    left = Math.max(8, Math.min(wr.width - tip.offsetWidth - 8, left));
+    tip.style.left = left + 'px';
+    tip.style.top = '6px';
+  });
+
+  window.addEventListener('tts:cloud', () => { updateSyncPill(); });
+  window.addEventListener('tts:supabase', () => { updateSyncPill(); });
+}
+
+/* ============================================================
+   INIT
+   ============================================================ */
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator)) return;
+  const local = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+  if (location.protocol !== 'https:' && !local) return;
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch(() => { /* offline cache is optional */ });
+  });
+}
+function initApp() {
+  renderShell();
+  bindGlobalEvents();
+  renderPage();
+  Cloud.init();
+  registerServiceWorker();
+  const params = new URLSearchParams(location.search);
+  if (params.get('action') === 'new') openWinModal({});
+}
+document.addEventListener('DOMContentLoaded', initApp);

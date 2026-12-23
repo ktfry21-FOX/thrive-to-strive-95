@@ -1,0 +1,24 @@
+{
+  "name": "Thrive To Strive 95",
+  "short_name": "Thrive 95",
+  "description": "Building 1195 wins command center for four shifts and five metrics.",
+  "id": "./",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#03070f",
+  "theme_color": "#03070f",
+  "categories": ["productivity", "business"],
+  "icons": [
+    { "src": "assets/img/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "assets/img/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "assets/img/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "assets/img/icons/apple-touch-icon.png", "sizes": "180x180", "type": "image/png", "purpose": "any" }
+  ],
+  "shortcuts": [
+    { "name": "Shift Arena", "short_name": "Shifts", "url": "./shifts.html", "icons": [{ "src": "assets/img/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Leaderboard", "short_name": "Leaders", "url": "./leaderboard.html", "icons": [{ "src": "assets/img/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] },
+    { "name": "Data Vault", "short_name": "Data", "url": "./data.html", "icons": [{ "src": "assets/img/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }] }
+  ]
+}
