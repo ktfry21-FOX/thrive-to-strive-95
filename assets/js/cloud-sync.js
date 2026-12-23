@@ -34,6 +34,7 @@ const CloudSync = (() => {
   let pendingRedirectType = '';
   let session = readSession();
   let lastEmail = readLastEmail();
+  let baseData = null; /* tracker state as of the last pull/push; memory only, for conflict merges */
 
   /* ---------- session storage (login only, never tracker data) ---------- */
   function readSession() {
@@ -136,7 +137,7 @@ const CloudSync = (() => {
     if (code === 'email_not_confirmed') return 'This email address is not confirmed yet.';
     if (code === 'user_banned') return 'This account is disabled.';
     if (code === 'weak_password') return 'Choose a stronger password (at least 8 characters).';
-    if (code === 'signup_disabled' || code === 'email_provider_disabled') return 'That email has no sign-in yet. Ask a master user to add it in Data Vault → Master Users.';
+    if (code === 'signup_disabled' || code === 'otp_disabled' || code === 'email_provider_disabled') return 'That email has no sign-in yet. Ask a master user to add it in Data Vault → Master Users.';
     if (httpStatus === 429) return 'Too many attempts. Wait a minute and try again.';
     return msg || ('Sign-in failed (' + httpStatus + ').');
   }
@@ -276,7 +277,9 @@ const CloudSync = (() => {
       const code = payload && typeof payload === 'object' ? (payload.code || '') : '';
       if (res.status === 401 || res.status === 403) {
         if (/jwt|token|expired/i.test(detail)) { clearSession(); status = 'signed-out'; message = 'Your session ended. Sign in again.'; emit(); throw authError(message); }
-        throw new Error('This account cannot open the tracker. Ask a master user to check your access in Data Vault → Master Users.' + (detail ? ' (' + detail + ')' : ''));
+        const denied = new Error('This account cannot open the tracker. Ask a master user to check your access in Data Vault → Master Users.' + (detail ? ' (' + detail + ')' : ''));
+        denied.accessDenied = true;
+        throw denied;
       }
       if (res.status === 404 || /relation .* does not exist|schema cache/i.test(detail)) {
         throw new Error('The tracker backend is not ready. Run supabase/schema.sql in the SQL Editor.' + (detail ? ' (' + detail + ')' : ''));
@@ -298,6 +301,16 @@ const CloudSync = (() => {
       status = 'error'; message = (err && err.message) || fallback;
     }
     emit();
+  }
+  /* Close the open tab's access when the account is removed from the master list or its session ends. */
+  function lockOut(text) {
+    clearTimeout(timer); timer = null;
+    clearSession();
+    lastPushedAt = null; lastPulledAt = null; baseData = null;
+    status = CONFIGURED ? 'signed-out' : 'off';
+    message = text || NOT_MASTER;
+    emit();
+    return authError(message);
   }
   function requireConfig() {
     if (!CONFIGURED) { const e = new Error('The backend is not configured.'); e.name = 'NotConfiguredError'; throw e; }
@@ -427,7 +440,7 @@ const CloudSync = (() => {
     const tok = session && session.access_token;
     if (tok) await logoutToken(tok);
     clearSession();
-    lastPushedAt = null; lastPulledAt = null;
+    lastPushedAt = null; lastPulledAt = null; baseData = null;
     recoveryMode = false; message = '';
     status = CONFIGURED ? 'signed-out' : 'off';
     emit();
@@ -512,10 +525,49 @@ const CloudSync = (() => {
     try {
       const rows = await rest(`${table}?id=eq.${encodeURIComponent(stateId)}&select=data,updated_at&limit=1`);
       status = 'ready'; message = ''; emit();
-      if (!Array.isArray(rows) || !rows.length) return null;
+      if (!Array.isArray(rows) || !rows.length) { baseData = null; return null; }
       lastPulledAt = rows[0].updated_at || new Date().toISOString();
+      baseData = cloneData(rows[0].data);
       return { data: rows[0].data, updatedAt: rows[0].updated_at || null };
     } catch (err) { fail(err, 'Could not load the tracker.'); throw err; }
+  }
+
+  function cloneData(v) { return v == null ? v : JSON.parse(JSON.stringify(v)); }
+  function sameJSON(a, b) { return JSON.stringify(a === undefined ? null : a) === JSON.stringify(b === undefined ? null : b); }
+  /* Three-way merge of one id-keyed list. base = list at this device's last sync, remote = what
+     another master saved, local = this device now. Local edits win a tie. A delete on either
+     side removes the item, unless the other side edited that item after the base. */
+  function mergeCollection(base, remote, local) {
+    const bMap = new Map((base || []).filter(x => x && x.id).map(x => [x.id, x]));
+    const rMap = new Map((remote || []).filter(x => x && x.id).map(x => [x.id, x]));
+    const lMap = new Map((local || []).filter(x => x && x.id).map(x => [x.id, x]));
+    const out = [];
+    (remote || []).forEach(r => {
+      if (!r || !r.id) return;
+      const b = bMap.get(r.id), l = lMap.get(r.id);
+      if (!l) { if (!b) out.push(r); return; }
+      if (!b) { out.push(l); return; }
+      out.push(!sameJSON(l, b) ? l : r);
+    });
+    (local || []).forEach(l => {
+      if (!l || !l.id || rMap.has(l.id)) return;
+      const b = bMap.get(l.id);
+      if (!b || !sameJSON(l, b)) out.push(l);
+    });
+    return out;
+  }
+  function mergeStates(base, remote, local) {
+    const out = cloneData(local) || {};
+    const b = base || {}, r = remote || {};
+    const bs = b.settings, rs = r.settings, ls = out.settings;
+    if (rs && (!ls || (bs && sameJSON(ls, bs) && !sameJSON(rs, bs)))) out.settings = cloneData(rs);
+    out.employees = mergeCollection(b.employees, r.employees, out.employees);
+    out.wins = mergeCollection(b.wins, r.wins, out.wins);
+    const act = mergeCollection(b.activity, r.activity, out.activity);
+    act.sort((x, y) => String(y.ts || '').localeCompare(String(x.ts || '')));
+    out.activity = act.slice(0, 220);
+    out.version = out.version || r.version || 3;
+    return out;
   }
 
   async function push() {
@@ -524,15 +576,36 @@ const CloudSync = (() => {
     status = 'saving'; message = ''; emit();
     try {
       const now = new Date().toISOString();
+      let outgoing = Store.exportObject();
+      let merged = false;
+      /* Look at the row first. If another master saved after this device's last sync,
+         merge both copies by id instead of overwriting their changes. */
+      const current = await rest(`${table}?id=eq.${encodeURIComponent(stateId)}&select=data,updated_at&limit=1`);
+      const remote = Array.isArray(current) && current.length && current[0].data ? current[0] : null;
+      if (remote && String(remote.updated_at || '') !== String(lastPulledAt || '')) {
+        const localEmpty = (!outgoing.employees || !outgoing.employees.length) && (!outgoing.wins || !outgoing.wins.length);
+        if (!baseData && localEmpty) {
+          outgoing = Store.validateImport(remote.data);
+        } else {
+          outgoing = Store.validateImport(mergeStates(baseData, remote.data, outgoing));
+        }
+        merged = true;
+      }
       const rows = await rest(`${table}?on_conflict=id&select=updated_at`, {
         method: 'POST',
         headers: { Prefer: 'resolution=merge-duplicates,return=representation' },
-        body: { id: stateId, data: Store.exportObject() }
+        body: { id: stateId, data: outgoing }
       });
       const savedAt = Array.isArray(rows) && rows[0] && rows[0].updated_at ? rows[0].updated_at : now;
+      if (merged) {
+        Store.replaceAll(outgoing, 'cloud-load');
+        if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent('tts:tracker-merged'));
+      }
+      baseData = cloneData(Store.exportObject());
       lastPushedAt = now; lastPulledAt = savedAt; status = 'synced'; message = ''; emit();
-      return { ok: true, at: now };
+      return { ok: true, at: now, merged };
     } catch (err) {
+      if (err && err.accessDenied) throw lockOut(NOT_MASTER);
       const saveErr = (err && /Could not reach|Failed to fetch|NetworkError|network/i.test(err.message || ''))
         ? new Error('Check your internet connection. The next change will try again.')
         : err;
@@ -541,34 +614,38 @@ const CloudSync = (() => {
     }
   }
 
-  async function pull() {
-    const row = await fetchState();
-    if (!row) {
-      status = 'ready'; message = 'No saved copy exists yet.'; emit();
-      throw new Error('No saved copy exists yet. Save first.');
-    }
-    const data = Store.validateImport(row.data);
-    lastPulledAt = row.updatedAt || new Date().toISOString();
-    status = 'ready'; message = ''; emit();
-    return { data, updatedAt: lastPulledAt };
-  }
-
   /* Quiet check for changes saved by another master user on another device.
      Returns { updated: false } when this device already has the newest copy. */
   async function checkForNewerState() {
     requireConfig();
     const s = await ensureSession();
+    async function stillMaster() {
+      let ok = true;
+      try { ok = await isMasterAccount(s.user && s.user.email, s.access_token); }
+      catch (e) {
+        if (e && e.name === 'AuthError') throw lockOut('Your session ended. Sign in again.');
+        throw e; /* offline: keep the session and try again later */
+      }
+      if (!ok) throw lockOut(NOT_MASTER);
+    }
     let res;
     try {
       res = await fetch(url + '/rest/v1/' + table + '?id=eq.' + encodeURIComponent(stateId) + '&select=updated_at&limit=1', {
         headers: { apikey: key, Authorization: 'Bearer ' + s.access_token, Accept: 'application/json' }, cache: 'no-store'
       });
     } catch (e) { throw networkError(); }
-    if (!res.ok) return { updated: false };
+    if (!res.ok) {
+      if (res.status === 401 || res.status === 403) await stillMaster();
+      return { updated: false };
+    }
     const rows = await res.json().catch(() => []);
     const remoteAt = Array.isArray(rows) && rows[0] ? rows[0].updated_at : null;
-    if (!remoteAt) return { updated: false };
-    if (lastPulledAt && new Date(remoteAt).getTime() <= new Date(lastPulledAt).getTime()) return { updated: false };
+    if (!remoteAt) {
+      /* No visible tracker row: the row is missing, or this account was removed from the master list. */
+      await stillMaster();
+      return { updated: false };
+    }
+    if (lastPulledAt && (String(remoteAt) === String(lastPulledAt) || new Date(remoteAt).getTime() < new Date(lastPulledAt).getTime())) return { updated: false };
     const row = await fetchState();
     if (!row || !row.data) return { updated: false };
     return { updated: true, data: row.data };
@@ -611,7 +688,7 @@ const CloudSync = (() => {
         /* Signed out in another tab: lock this tab too. */
         if (session) {
           clearTimeout(timer); timer = null;
-          session = null; lastPushedAt = null; lastPulledAt = null;
+          session = null; lastPushedAt = null; lastPulledAt = null; baseData = null;
           message = ''; status = CONFIGURED ? 'signed-out' : 'off';
           emit();
         }
@@ -632,6 +709,6 @@ const CloudSync = (() => {
   return {
     CONFIGURED, info, restoreSession, signInWithPassword, sendMagicLink, sendRecovery, updatePassword, signOut,
     listMasters, addMaster, removeMaster, sendMasterInvite,
-    fetchState, push, pull, checkForNewerState, schedulePush, fetchNewSubmissions, markSubmissionImported
+    fetchState, push, checkForNewerState, schedulePush, fetchNewSubmissions, markSubmissionImported
   };
 })();

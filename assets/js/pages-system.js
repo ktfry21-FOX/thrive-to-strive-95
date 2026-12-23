@@ -2,18 +2,16 @@
 
 let mastersBusy = false;
 let pendingRemoveMaster = '';
-function fetchMasters(force) {
+function fetchMasters() {
   if (mastersBusy) return;
-  if (!force && Array.isArray(App.local.masters)) return;
   if (typeof CloudSync === 'undefined' || !CloudSync.info().signedIn) return;
   mastersBusy = true;
-  App.local.mastersError = false;
   CloudSync.listMasters().then(rows => {
     App.local.masters = rows;
     App.local.mastersError = false;
   }).catch(() => {
-    App.local.masters = null;
-    App.local.mastersError = true;
+    /* Keep a list that is already on screen; show the retry line only when there is nothing to show. */
+    if (!Array.isArray(App.local.masters)) { App.local.masters = null; App.local.mastersError = true; }
   }).then(() => {
     mastersBusy = false;
     fillMasterList();
@@ -172,7 +170,8 @@ TTS.pages.data = function renderData() {
     </div>
   </section>`;
 
-  if (App.local.masters === null && !App.local.mastersError) setTimeout(() => fetchMasters(false), 0);
+  /* Refresh the list on every visit so a master added or removed on another device shows up. */
+  if (!mastersBusy) setTimeout(() => fetchMasters(), 0);
 
   return `<div class="page page--data">
     ${hero}
@@ -339,7 +338,7 @@ Object.assign(TTS.actions, {
     App.local.masters = null;
     App.local.mastersError = false;
     fillMasterList();
-    fetchMasters(true);
+    fetchMasters();
   },
 
   'master-send-link': async el => {
@@ -514,8 +513,9 @@ TTS.submitHandlers.push(form => {
     if (btn) btn.disabled = false;
     return CloudSync.sendMasterInvite(email).then(() => {
       toast(email + ' added as a master user. A sign-in link is on its way to their inbox.', { type: 'success', icon: 'userPlus', duration: 7000 });
-    }).catch(() => {
-      toast(email + ' added as a master user. The sign-in email did not send now. Press Send link to try again.', { type: 'info', icon: 'info', duration: 8000 });
+    }).catch(err => {
+      const why = err && err.message ? ' ' + err.message : '';
+      toast(email + ' was added as a master user, but the sign-in email did not send.' + why, { type: 'info', icon: 'info', duration: 9000 });
     });
   }).catch(err => {
     if (btn) btn.disabled = false;

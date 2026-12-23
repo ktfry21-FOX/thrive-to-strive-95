@@ -1676,7 +1676,7 @@ async function handlePasswordSignIn(form) {
   if (btn) { btn.disabled = false; btn.classList.remove('is-busy'); }
 }
 
-/* Load the cloud workspace into memory, then show the app. Runs after every sign-in. */
+/* Load the tracker into memory, then show the app. Runs after every sign-in. */
 async function enterApp() {
   let row = null;
   try {
@@ -1691,7 +1691,7 @@ async function enterApp() {
   } catch (err) {
     const isAuth = err && err.name === 'AuthError';
     showAuthGate({
-      notice: { type: 'error', text: isAuth ? (err.message || 'Your session ended. Sign in again.') : ('Could not load the cloud workspace. ' + ((err && err.message) || 'Check your connection and try again.')) },
+      notice: { type: 'error', text: isAuth ? (err.message || 'Your session ended. Sign in again.') : ('Could not load my tracker. ' + ((err && err.message) || 'Check your connection and try again.')) },
       retry: !isAuth
     });
     return;
@@ -1711,7 +1711,6 @@ async function enterApp() {
 }
 
 /* Jump to the section named in the URL hash (#master, #values, #scoring…) once the page has rendered. */
-let hashSettleTimer = null;
 function hashTargetEl() {
   const raw = String(location.hash || '').replace(/^#/, '');
   if (!raw) return null;
@@ -1727,14 +1726,6 @@ function scrollToHashTarget() {
   const el = hashTargetEl();
   if (!el) return;
   requestAnimationFrame(() => jumpToHashTarget(el));
-  /* Data Vault re-renders shortly after load (snapshots, cloud status). Keep the jump alive for that window. */
-  App.hashSettleUntil = Date.now() + 2500;
-  clearTimeout(hashSettleTimer);
-  hashSettleTimer = setTimeout(() => { App.hashSettleUntil = 0; }, 2500);
-}
-function resettleHashScroll() {
-  if (!App.hashSettleUntil || Date.now() > App.hashSettleUntil) return;
-  jumpToHashTarget(hashTargetEl());
 }
 
 async function bootAuth() {
@@ -1855,6 +1846,13 @@ function initApp() {
   cleanLegacyLocalData();
   renderShell();
   bindGlobalEvents();
+  /* Another master saved while this device was mid-change: push() merged both copies. Redraw quietly. */
+  window.addEventListener('tts:tracker-merged', () => {
+    if (!App.authed) return;
+    App.local.queueSelected.clear();
+    updatePendingBadges();
+    renderPage({ preserve: true });
+  });
   window.addEventListener('hashchange', scrollToHashTarget);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible' && App.authed) { checkQrSubmissions(false); checkForNewerCloudData(); }

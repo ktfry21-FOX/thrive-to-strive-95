@@ -155,7 +155,7 @@ function makeEmptyData() {
     wins: [],
     activity: [{
       id: 'a-' + Date.now().toString(36) + '-init', type: 'system',
-      text: 'Season 2026 cloud workspace created for Building 1195', ts: now
+      text: 'Season 2026 tracker created for Building 1195', ts: now
     }]
   };
 }

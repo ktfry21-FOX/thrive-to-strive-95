@@ -67,6 +67,9 @@ Deno.serve(async (req: Request) => {
   if (!inviteErr) return json({ ok: true, created: true });
 
   const msg = String(inviteErr.message || '').toLowerCase();
+  if (/rate limit|too many/i.test(msg)) {
+    return json({ error: 'Too many sign-in emails were sent. Wait about an hour, then press Send link again.' }, 429);
+  }
   const alreadyExists = /already|registered|exists/i.test(msg);
   if (!alreadyExists) return json({ error: inviteErr.message || 'Could not send the sign-in email.' }, 502);
 
@@ -89,6 +92,9 @@ Deno.serve(async (req: Request) => {
       const payload = await otpRes.json();
       detail = String(payload?.msg || payload?.message || payload?.error_description || '');
     } catch { /* ignore */ }
+    if (otpRes.status === 429 || /rate limit|too many/i.test(detail)) {
+      return json({ error: 'Too many sign-in emails were sent. Wait about an hour, then press Send link again.' }, 429);
+    }
     return json({ error: detail || 'Could not send the sign-in email. Try again in a moment.' }, 502);
   }
   return json({ ok: true, created: false });
