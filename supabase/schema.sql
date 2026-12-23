@@ -47,6 +47,46 @@ create policy "master reads snapshots" on public.tts95_snapshots
 create policy "master inserts snapshots" on public.tts95_snapshots
   for insert to authenticated with check ((auth.jwt() ->> 'email') = 'ktfry21@gmail.com');
 
+-- QR submissions: anyone with the submit link can SEND a win (insert only).
+-- Anonymous visitors cannot read, change, or delete rows. Only the master account
+-- can read submissions and mark them as handled. Column-level grants stop the
+-- public from setting the date, id, or status.
+create table if not exists public.tts95_submissions (
+  id bigint generated always as identity primary key,
+  created_at timestamptz not null default now(),
+  name text not null,
+  shift smallint not null default 1,
+  category_id text not null,
+  qty integer not null,
+  note text not null default '',
+  status text not null default 'new'
+);
+
+alter table public.tts95_submissions enable row level security;
+revoke all on table public.tts95_submissions from anon;
+revoke all on table public.tts95_submissions from public;
+grant insert (name, shift, category_id, qty, note) on table public.tts95_submissions to anon;
+grant select, update on table public.tts95_submissions to authenticated;
+grant usage, select on sequence public.tts95_submissions_id_seq to authenticated;
+
+drop policy if exists "public sends wins" on public.tts95_submissions;
+drop policy if exists "master reads submissions" on public.tts95_submissions;
+drop policy if exists "master updates submissions" on public.tts95_submissions;
+
+create policy "public sends wins" on public.tts95_submissions
+  for insert to anon with check (
+    status = 'new'
+    and char_length(btrim(name)) between 1 and 60
+    and shift between 1 and 4
+    and category_id in ('ot', 'ftw', 'mos', 'moc', 'rzc')
+    and qty between 1 and 100000
+    and char_length(coalesce(note, '')) <= 240
+  );
+create policy "master reads submissions" on public.tts95_submissions
+  for select to authenticated using ((auth.jwt() ->> 'email') = 'ktfry21@gmail.com');
+create policy "master updates submissions" on public.tts95_submissions
+  for update to authenticated using ((auth.jwt() ->> 'email') = 'ktfry21@gmail.com') with check ((auth.jwt() ->> 'email') = 'ktfry21@gmail.com');
+
 -- Seed the empty Building 1195 workspace (no names, no wins).
 insert into public.tts95_state (id, data)
 values ('building-1195', '{"schemaVersion":3,"employees":[],"wins":[],"activity":[]}'::jsonb)

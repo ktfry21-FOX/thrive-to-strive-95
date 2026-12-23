@@ -11,12 +11,12 @@ window.addEventListener('appinstalled', () => {
 });
 
 const PAGE_META = {
-  command: { title: 'Command Center', file: 'index.html' },
+  command: { title: 'My Tracker', file: 'index.html' },
   leaderboard: { title: 'Leaderboard', file: 'leaderboard.html' },
   shifts: { title: 'Shift Arena', file: 'shifts.html' },
   metrics: { title: 'Metrics Vault', file: 'metrics.html' },
-  review: { title: 'Review Queue', file: 'review.html' },
-  roster: { title: 'Team Roster', file: 'roster.html' },
+  review: { title: 'Inbox & QR', file: 'review.html' },
+  roster: { title: 'People', file: 'roster.html' },
   awards: { title: 'Hall of Fame', file: 'awards.html' },
   data: { title: 'Data Vault', file: 'data.html' },
   guide: { title: 'Field Guide', file: 'guide.html' }
@@ -24,30 +24,33 @@ const PAGE_META = {
 
 const NAV_GROUPS = [
   {
-    label: 'COMMAND DECK',
+    label: 'MY TRACKER',
     items: [
-      { id: 'command', label: 'Command Center', desc: 'Season overview', href: 'index.html', icon: 'grid' },
-      { id: 'leaderboard', label: 'Leaderboard', desc: 'Individual rankings', href: 'leaderboard.html', icon: 'trophy' },
-      { id: 'shifts', label: 'Shift Arena', desc: 'Four-shift showdown', href: 'shifts.html', icon: 'zap' },
-      { id: 'metrics', label: 'Metrics Vault', desc: 'Five tracked metrics', href: 'metrics.html', icon: 'activity' }
+      { id: 'command', label: 'My Tracker', desc: 'My wins & progress', href: 'index.html', icon: 'grid' },
+      { id: 'leaderboard', label: 'Leaderboard', desc: 'People compared', href: 'leaderboard.html', icon: 'trophy' },
+      { id: 'shifts', label: 'Shift Arena', desc: 'Shifts compared', href: 'shifts.html', icon: 'zap' },
+      { id: 'metrics', label: 'Metrics Vault', desc: 'Five things I track', href: 'metrics.html', icon: 'activity' }
     ]
   },
   {
-    label: 'OPERATIONS',
+    label: 'INTAKE',
     items: [
-      { id: 'review', label: 'Review Queue', desc: 'Verify wins', href: 'review.html', icon: 'inbox', badge: true },
-      { id: 'roster', label: 'Team Roster', desc: 'People & designations', href: 'roster.html', icon: 'users' },
-      { id: 'awards', label: 'Hall of Fame', desc: 'Champions & legends', href: 'awards.html', icon: 'award' }
+      { id: 'review', label: 'Inbox & QR', desc: 'Approve QR wins & share code', href: 'review.html', icon: 'inbox', badge: true },
+      { id: 'roster', label: 'People', desc: 'Who I track', href: 'roster.html', icon: 'users' },
+      { id: 'awards', label: 'Hall of Fame', desc: 'Top performers', href: 'awards.html', icon: 'award' }
     ]
   },
   {
     label: 'SYSTEM',
     items: [
-      { id: 'data', label: 'Data Vault', desc: 'Cloud sync & backup', href: 'data.html', icon: 'database' },
-      { id: 'guide', label: 'Field Guide', desc: 'Rules & how-to', href: 'guide.html', icon: 'bookOpen' }
+      { id: 'data', label: 'Data Vault', desc: 'Cloud, values & backup', href: 'data.html', icon: 'database' },
+      { id: 'guide', label: 'Field Guide', desc: 'How my tracker works', href: 'guide.html', icon: 'bookOpen' }
     ]
   }
 ];
+
+/* The QR code in assets/img/ is printed with this address baked in. */
+const QR_TARGET = 'https://thrive-to-strive-95.vercel.app/submit.html';
 
 /* View-only filter choices for this browser tab. Tracker data is never stored in the browser. */
 const FILTERS_KEY = 'tts95.filters';
@@ -154,7 +157,7 @@ function initials(name) {
 }
 function shortName(name) {
   const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
-  if (parts.length < 2) return parts[0] || 'Teammate';
+  if (parts.length < 2) return parts[0] || 'Person';
   return parts[0] + ' ' + parts[parts.length - 1][0] + '.';
 }
 function pct(part, whole) { return whole > 0 ? Math.round((part / whole) * 100) : 0; }
@@ -179,7 +182,7 @@ function metricChip(catId) {
   return `<span class="badge badge--metric" style="--c:${c.color};--c-rgb:${c.rgb}">${icon(c.icon)}<span>${esc(c.short)}</span></span>`;
 }
 const STATUS_META = {
-  approved: { label: 'Verified', icon: 'checkCircle' },
+  approved: { label: 'Approved', icon: 'checkCircle' },
   pending: { label: 'Pending', icon: 'clock' },
   rejected: { label: 'Returned', icon: 'rotateCcw' }
 };
@@ -255,9 +258,9 @@ function sidebarHTML(page) {
       <div class="side-card">
         <div class="side-card__row">
           <span class="side-card__ico">${icon('bolt')}</span>
-          <div><strong>Building 1195</strong><span>Neon standard. Est. 1995.</span></div>
+          <div><strong>My tracker</strong><span>Building 1195 · Est. 1995</span></div>
         </div>
-        <div class="side-card__meta"><span>4 shifts</span><span>5 metrics</span><span>Est. 95</span></div>
+        <div class="side-card__meta"><span>4 shifts</span><span>5 categories</span><span>Est. 95</span></div>
         <button type="button" class="side-install" data-action="install-app" data-install-app>${icon('download')}<span>Add to Home Screen</span></button>
       </div>
     </div>`;
@@ -291,7 +294,7 @@ function topbarHTML(page) {
       <span class="topbar__account">${accountChipHTML()}</span>
       <a class="sync-pill" id="syncPill" href="data.html#cloud" title="Cloud status">${syncChipHTML()}</a>
       <a class="icon-btn topbar__guide" href="guide.html" title="Field Guide" aria-label="Field Guide">${icon('bookOpen')}</a>
-      <button type="button" class="btn btn--gold btn--sm" data-action="open-win">${icon('plus')}<span>Record a Win</span></button>
+      <button type="button" class="btn btn--gold btn--sm" data-action="open-win">${icon('plus')}<span>Log a Win</span></button>
       <button type="button" class="icon-btn topbar__signout" data-action="sign-out" title="Sign out of the master account" aria-label="Sign out">${icon('power')}</button>
     </div>`;
 }
@@ -725,7 +728,7 @@ function employeeOptionsHTML(selected) {
 function openWinModal(opts) {
   const o = opts || {};
   if (!Store.state.employees.length) {
-    toast('Add a teammate to the roster first, then log the win.', { type: 'info', icon: 'userPlus' });
+    toast('Add yourself first, then log wins.', { type: 'info', icon: 'userPlus' });
     openEmployeeModal(null);
     return;
   }
@@ -736,19 +739,19 @@ function openWinModal(opts) {
   const html = `
     <div class="modal-head">
       <span class="modal-head__ico">${icon('bolt')}</span>
-      <div class="modal-head__copy"><span class="eyebrow">NEW ENTRY</span><h2>Record a Win</h2><p>Log a result for any teammate. Points update as you type.</p></div>
+      <div class="modal-head__copy"><span class="eyebrow">NEW WIN</span><h2>Log a Win</h2><p>Pick who did it and what they finished. Points use my current category values.</p></div>
       <button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">${icon('x')}</button>
     </div>
     <form id="winForm" class="win-form" novalidate autocomplete="off">
       <div class="win-form__grid">
         <div class="win-form__fields">
           <label class="field">
-            <span class="field__label">Teammate</span>
+            <span class="field__label">Who</span>
             <span class="field__control field__control--select"><select name="employeeId" id="winEmployee" required>${employeeOptionsHTML(empId)}</select>${icon('chevronDown')}</span>
           </label>
           <div class="field-row">
             <label class="field">
-              <span class="field__label">Metric</span>
+              <span class="field__label">Category</span>
               <span class="field__control field__control--select"><select name="categoryId" id="winCat" required>${metricOptionsHTML(catId)}</select>${icon('chevronDown')}</span>
             </label>
             <label class="field">
@@ -770,13 +773,6 @@ function openWinModal(opts) {
             <span class="field__label">Win note <small>optional</small></span>
             <textarea class="input" name="note" id="winNote" rows="2" maxlength="180" placeholder="What happened? Keep it specific, for example: Cleared the jam on Pack Line 2 before cut-off."></textarea>
           </label>
-          <fieldset class="field field--status">
-            <legend class="field__label">Verification</legend>
-            <div class="segmented segmented--2">
-              <label><input type="radio" name="status" value="pending" checked><span>${icon('inbox')}<b>Needs review</b><small>Goes to Review Queue</small></span></label>
-              <label><input type="radio" name="status" value="approved"><span>${icon('checkCircle')}<b>Verify now</b><small>Counts on boards now</small></span></label>
-            </div>
-          </fieldset>
           <p class="form-error" id="winError" role="alert" hidden></p>
         </div>
         <aside class="win-preview" id="winPreview" aria-live="polite"></aside>
@@ -786,7 +782,7 @@ function openWinModal(opts) {
         <button type="submit" class="btn btn--gold">${icon('bolt')}<span>Log this Win</span></button>
       </div>
     </form>`;
-  Modal.open(html, { size: 'xl', label: 'Record a Win' });
+  Modal.open(html, { size: 'xl', label: 'Log a Win' });
   const form = document.getElementById('winForm');
   if (!form) return;
   form.addEventListener('change', e => {
@@ -811,7 +807,7 @@ function syncWinMetric(forceDefault) {
   const helpEl = document.getElementById('winRateHelp');
   if (unitEl) unitEl.textContent = cat.unit;
   if (hintEl) hintEl.textContent = cat.unit;
-  if (helpEl) helpEl.textContent = `${cat.rateLabel} — ${cat.rateHelp}`;
+  if (helpEl) helpEl.textContent = `${rateLabel(cat.id)} — ${rateHelp(cat.id)}`;
   updateWinPreview();
 }
 
@@ -822,21 +818,21 @@ function updateWinPreview() {
   const cat = CATEGORIES[form.winCat.value] || CATEGORIES.ftw;
   const raw = parseFloat(form.winValue.value);
   const val = Number.isFinite(raw) && raw > 0 ? raw : 0;
-  const pts = calcPoints(cat.id, normalizeValue(cat.id, val));
+  const norm = val > 0 ? normalizeValue(cat.id, val) : 0;
+  const pts = norm > 0 ? calcPoints(cat.id, norm) : 0;
+  const rate = getRate(cat.id);
   const emp = Store.state.employees.find(e => e.id === form.winEmployee.value) || null;
-  const statusInput = form.querySelector('input[name="status"]:checked');
-  const status = statusInput ? statusInput.value : 'pending';
   box.style.setProperty('--c', cat.color);
   box.style.setProperty('--c-rgb', cat.rgb);
   box.innerHTML = `
     <div class="preview-eyebrow">${icon('sparkles')} IMPACT PREVIEW</div>
-    <div class="preview-metric"><span class="preview-metric__ico">${icon(cat.icon)}</span><div><strong>${esc(cat.name)}</strong><small>${esc(cat.rateLabel)}</small></div></div>
+    <div class="preview-metric"><span class="preview-metric__ico">${icon(cat.icon)}</span><div><strong>${esc(cat.name)}</strong><small>${esc(rateLabel(cat.id))}</small></div></div>
     <div class="preview-points"><span class="preview-plus">+</span><span class="preview-num">${fmtInt(pts)}</span><span class="preview-unit">pts</span></div>
-    <p class="preview-calc">${val > 0 ? `${fmtValue(cat.id, normalizeValue(cat.id, val))} ${esc(val === 1 ? cat.unitOne : cat.unit)} × ${cat.rate} = ${fmtInt(pts)} Strive Points` : 'Enter a quantity to see the points.'}</p>
+    <p class="preview-calc">${norm > 0 ? `${fmtValue(cat.id, norm)} ${esc(val === 1 ? cat.unitOne : cat.unit)} × ${rate} = ${fmtInt(pts)} Strive Points` : 'Enter a quantity to see the points.'}</p>
     <div class="preview-divider"></div>
-    <div class="preview-person">${emp ? avatar(emp, 'md') : ''}<div><strong>${emp ? esc(emp.name) : 'Choose a teammate'}</strong>${emp ? `<span>${esc(emp.role)} · Shift ${emp.shift}</span>` : ''}</div></div>
-    <div class="preview-note preview-note--${status}">${icon(status === 'approved' ? 'checkCircle' : 'inbox')}<span>${status === 'approved' ? 'Counts on all boards immediately.' : 'Waits in the Review Queue until verified.'}</span></div>
-    <div class="preview-tip">${icon('info')}<span>Only verified wins count toward rankings, targets, and honors.</span></div>`;
+    <div class="preview-person">${emp ? avatar(emp, 'md') : ''}<div><strong>${emp ? esc(emp.name) : 'Choose who did it'}</strong>${emp ? `<span>${esc(emp.role)} · Shift ${emp.shift}</span>` : ''}</div></div>
+    <div class="preview-note preview-note--approved">${icon('checkCircle')}<span>Counts on my boards as soon as I save it.</span></div>
+    <div class="preview-tip">${icon('info')}<span>Points use my category values. Change them any time in Data Vault.</span></div>`;
 }
 
 function showFormError(id, message) {
@@ -855,12 +851,10 @@ function submitWinForm(form) {
   const date = form.winDate.value;
   const rawVal = parseFloat(form.winValue.value);
   const note = String(form.winNote.value || '').trim();
-  const statusInput = form.querySelector('input[name="status"]:checked');
-  const status = statusInput ? statusInput.value : 'pending';
   const emp = Store.state.employees.find(e => e.id === employeeId);
   const cat = CATEGORIES[categoryId];
-  if (!emp) return showFormError('winError', 'Choose a teammate for this win.');
-  if (!cat) return showFormError('winError', 'Choose a metric for this win.');
+  if (!emp) return showFormError('winError', 'Choose who did it.');
+  if (!cat) return showFormError('winError', 'Choose a category for this win.');
   if (!Number.isFinite(rawVal) || rawVal <= 0) return showFormError('winError', 'Enter a quantity greater than zero.');
   if (rawVal > 100000) return showFormError('winError', 'That quantity is too large. Check the number and try again.');
   if (!date || date < `${SEASON}-01-01` || date > TODAY_ISO) return showFormError('winError', `Choose a date between Jan 1, 2026 and ${fmtDate(TODAY_ISO)}.`);
@@ -868,35 +862,26 @@ function submitWinForm(form) {
   const value = normalizeValue(categoryId, rawVal);
   const points = calcPoints(categoryId, value);
   if (value <= 0 || points <= 0) return showFormError('winError', 'Enter a quantity that earns at least one point.');
+  const ts = nowISO();
   const win = {
     id: Store.newId('W', Store.state.wins), employeeId, categoryId, value, points,
-    note, date, status, createdAt: nowISO(), reviewedAt: status === 'approved' ? nowISO() : null
+    note, date, status: 'approved', source: 'manual', createdAt: ts, reviewedAt: ts
   };
   Store.mutate(s => {
     s.wins.push(win);
-    const text = status === 'approved'
-      ? `Verified ${cat.short} for ${emp.name} · +${points} pts`
-      : `Logged ${cat.short} for ${emp.name} · awaiting review`;
-    s.activity.unshift(makeActivity(status === 'approved' ? 'approve' : 'win', text, { winId: win.id, employeeId, categoryId }));
+    s.activity.unshift(makeActivity('win', `Logged ${cat.short} for ${emp.name} · +${points} pts`, { winId: win.id, employeeId, categoryId }));
     s.activity = s.activity.slice(0, 200);
   });
   Modal.close();
   renderPage({ preserve: true });
-  if (status === 'pending') {
-    toast(`Win logged for ${emp.name}. Sent to the Review Queue.`, {
-      type: 'info', icon: 'inbox',
-      action: { label: 'Review queue', run: () => { location.href = 'review.html'; } }
-    });
-  } else {
-    toast(`Win verified for ${emp.name} · +${fmtInt(points)} pts`, {
-      type: 'success', icon: 'checkCircle',
-      action: { label: 'View profile', run: () => openProfileDrawer(employeeId) }
-    });
-  }
+  toast(`Win logged for ${emp.name} · +${fmtInt(points)} pts`, {
+    type: 'success', icon: 'checkCircle',
+    action: { label: 'View profile', run: () => openProfileDrawer(employeeId) }
+  });
 }
 
 /* ============================================================
-   TEAMMATE MODAL
+   PERSON MODAL
    ============================================================ */
 function openEmployeeModal(empId, opts) {
   const o = opts || {};
@@ -907,7 +892,7 @@ function openEmployeeModal(empId, opts) {
   const html = `
     <div class="modal-head">
       <span class="modal-head__ico">${icon(emp ? 'edit' : 'userPlus')}</span>
-      <div class="modal-head__copy"><span class="eyebrow">${emp ? 'EDIT PROFILE' : 'NEW TEAMMATE'}</span><h2>${emp ? 'Edit Teammate' : 'Add a Teammate'}</h2><p>${emp ? 'Update name, shift, or designation. Wins stay attached.' : 'Register a new person on Building 1195’s roster.'}</p></div>
+      <div class="modal-head__copy"><span class="eyebrow">${emp ? 'EDIT PERSON' : 'NEW PERSON'}</span><h2>${emp ? 'Edit Person' : 'Add a Person'}</h2><p>${emp ? 'Update name, shift, or designation. Wins stay attached.' : 'Add yourself first, then anyone else whose wins I track.'}</p></div>
       <button type="button" class="icon-btn modal-close" data-action="close-modal" aria-label="Close dialog">${icon('x')}</button>
     </div>
     <form id="employeeForm" class="employee-form" novalidate autocomplete="off">
@@ -930,10 +915,10 @@ function openEmployeeModal(empId, opts) {
       <p class="form-error" id="empError" role="alert" hidden></p>
       <div class="modal-foot">
         <button type="button" class="btn btn--ghost" data-action="close-modal">Cancel</button>
-        <button type="submit" class="btn btn--gold">${icon(emp ? 'save' : 'userPlus')}<span>${emp ? 'Save Changes' : 'Add Teammate'}</span></button>
+        <button type="submit" class="btn btn--gold">${icon(emp ? 'save' : 'userPlus')}<span>${emp ? 'Save Changes' : 'Add Person'}</span></button>
       </div>
     </form>`;
-  Modal.open(html, { size: 'md', label: emp ? 'Edit Teammate' : 'Add a Teammate' });
+  Modal.open(html, { size: 'md', label: emp ? 'Edit Person' : 'Add a Person' });
 }
 
 function submitEmployeeForm(form) {
@@ -943,18 +928,18 @@ function submitEmployeeForm(form) {
   const name = String(form.empName.value || '').trim().replace(/\s+/g, ' ');
   const shift = Number(form.empShift.value);
   const role = form.empRole.value;
-  if (name.length < 2) return showFormError('empError', 'Enter the teammate’s full name.');
+  if (name.length < 2) return showFormError('empError', 'Enter the person’s full name.');
   if (name.length > 60) return showFormError('empError', 'Keep the name to 60 characters or fewer.');
   if (![1, 2, 3, 4].includes(shift)) return showFormError('empError', 'Choose a shift from 1 to 4.');
   if (!ROLES[role]) return showFormError('empError', 'Choose a valid designation.');
   const dup = Store.state.employees.some(e => e.id !== id && e.name.toLowerCase() === name.toLowerCase());
-  if (dup) return showFormError('empError', 'A teammate with that name already exists.');
+  if (dup) return showFormError('empError', 'A person with that name already exists.');
   const returnProfile = App.local.editReturnProfile;
   let targetId = id;
   let wasEdit = false;
   if (id) {
     const existing = Store.state.employees.find(e => e.id === id);
-    if (!existing) return showFormError('empError', 'That teammate could not be found.');
+    if (!existing) return showFormError('empError', 'That person could not be found.');
     wasEdit = true;
     Store.mutate(s => {
       const e = s.employees.find(x => x.id === id);
@@ -993,7 +978,7 @@ function submitEmployeeForm(form) {
    ============================================================ */
 function openProfileDrawer(empId) {
   const emp = Store.state.employees.find(e => e.id === empId);
-  if (!emp) { toast('That teammate could not be found.', { type: 'error' }); return; }
+  if (!emp) { toast('That person could not be found.', { type: 'error' }); return; }
   App.local.currentProfileId = emp.id;
   Drawer.open(profileDrawerHTML(emp), `${emp.name} profile`);
 }
@@ -1029,12 +1014,12 @@ function profileDrawerHTML(emp) {
         <div class="pd-win__meta"><span>${fmtDate(w.date)}</span>${statusChip(w.status, true)}</div>
       </div>
     </div>`;
-  }).join('') : emptyState('bolt', 'No wins yet', 'Log a first win for this teammate to start their season.', '');
+  }).join('') : emptyState('bolt', 'No wins yet', 'No wins logged for this person yet.', '');
 
   return `
     <div class="drawer-head" style="--c:${sm.color};--c-rgb:${sm.rgb}">
       <button type="button" class="icon-btn drawer-close" data-action="close-drawer" aria-label="Close profile" data-drawer-autofocus>${icon('x')}</button>
-      <span class="eyebrow">TEAMMATE PROFILE // SEASON 2026</span>
+      <span class="eyebrow">PERSON PROFILE // SEASON 2026</span>
       <div class="pd-identity">
         ${avatar(emp, 'xl')}
         <div class="pd-identity__text">
@@ -1080,12 +1065,12 @@ function reviewWins(ids, nextStatus) {
       w.reviewedAt = now;
       const emp = s.employees.find(e => e.id === w.employeeId);
       const cat = CATEGORIES[w.categoryId];
-      const nm = emp ? emp.name : 'Teammate';
+      const nm = emp ? emp.name : 'Person';
       if (nextStatus === 'approved') points += w.points;
       names.push(nm);
       const act = makeActivity(
         nextStatus === 'approved' ? 'approve' : 'reject',
-        nextStatus === 'approved' ? `Verified ${cat.short} for ${nm} · +${w.points} pts` : `Returned ${cat.short} for ${nm} · needs more detail`,
+        nextStatus === 'approved' ? `Approved ${cat.short} for ${nm} · +${w.points} pts` : `Returned ${cat.short} for ${nm} · needs more detail`,
         { winId: w.id }
       );
       actIds.push(act.id);
@@ -1096,7 +1081,7 @@ function reviewWins(ids, nextStatus) {
   ids.forEach(id => App.local.queueSelected.delete(id));
   if (!snapshots.length) {
     refreshCurrentPage();
-    toast('That win was already reviewed.', { type: 'info', icon: 'info' });
+    toast('That win was already handled.', { type: 'info', icon: 'info' });
     return;
   }
   refreshCurrentPage();
@@ -1109,19 +1094,172 @@ function reviewWins(ids, nextStatus) {
       s.activity = s.activity.filter(a => !actIds.includes(a.id));
     });
     refreshCurrentPage();
-    toast('Review undone. The win is back in the queue.', { type: 'info', icon: 'rotateCcw' });
+    toast('Undone. The win is back in my inbox.', { type: 'info', icon: 'rotateCcw' });
   };
   let msg;
   if (snapshots.length === 1) {
-    msg = nextStatus === 'approved' ? `Win verified for ${names[0]} · +${fmtInt(points)} pts` : `Win returned for ${names[0]}`;
+    msg = nextStatus === 'approved' ? `Win approved for ${names[0]} · +${fmtInt(points)} pts` : `Win returned for ${names[0]}`;
   } else {
-    msg = nextStatus === 'approved' ? `${snapshots.length} wins verified · +${fmtInt(points)} pts` : `${snapshots.length} wins returned`;
+    msg = nextStatus === 'approved' ? `${snapshots.length} wins approved · +${fmtInt(points)} pts` : `${snapshots.length} wins returned`;
   }
   toast(msg, {
     type: nextStatus === 'approved' ? 'success' : 'info',
     icon: nextStatus === 'approved' ? 'checkCircle' : 'rotateCcw',
     action: { label: 'Undo', run: undo }
   });
+}
+
+/* ============================================================
+   QR SUBMISSIONS (public form → my inbox)
+   ============================================================ */
+function qrCardHTML() {
+  return `<section class="panel qr-panel" id="qr">
+    <div class="qr-panel__code">
+      <img src="assets/img/qr-submit.svg" width="220" height="220" alt="QR code that opens the win submission page" decoding="async">
+      <span class="qr-panel__seal">${icon('inbox')} SCAN TO SEND A WIN</span>
+    </div>
+    <div class="qr-panel__body">
+      <span class="section-kicker">QR INTAKE</span>
+      <h2 class="qr-panel__title">Share this QR code</h2>
+      <p class="qr-panel__desc">Anyone can scan this code with a phone camera. They enter their name, pick their shift, choose one or more categories, and send what they finished. Every submission lands in my inbox as a pending win. Nothing counts until I approve it.</p>
+      <ol class="qr-steps">
+        <li><span>1</span><div><strong>They scan</strong><small>The code opens the submission page. No login needed.</small></div></li>
+        <li><span>2</span><div><strong>They send</strong><small>Name, shift, one or more categories, and an optional note.</small></div></li>
+        <li><span>3</span><div><strong>I approve</strong><small>My tracker imports new sends on its own. I can also tap <em>Check for new</em>.</small></div></li>
+      </ol>
+      <div class="qr-link"><span>${icon('link')}</span><code id="qrLink">${esc(QR_TARGET)}</code></div>
+      <div class="qr-actions">
+        <button type="button" class="btn btn--gold btn--sm" data-action="check-submissions">${icon('refresh')}<span>Check for new</span></button>
+        <button type="button" class="btn btn--ghost btn--sm" data-action="copy-qr-link">${icon('link')}<span>Copy link</span></button>
+        <button type="button" class="btn btn--ghost btn--sm" data-action="print-qr">${icon('save')}<span>Print poster</span></button>
+        <a class="btn btn--ghost btn--sm" href="assets/img/qr-submit.png" download="tts95-submit-qr.png">${icon('download')}<span>Download PNG</span></a>
+      </div>
+      <p class="qr-note">${icon('info')} The code opens <strong>submit.html</strong> on this site. If the site address changes, update <code>QR_TARGET</code> in app.js and reprint the poster.</p>
+    </div>
+  </section>`;
+}
+
+function printQrPoster() {
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  frame.tabIndex = -1;
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+  document.body.appendChild(frame);
+  const doc = frame.contentDocument || frame.contentWindow.document;
+  const origin = location.origin && location.origin !== 'null' ? location.origin : 'https://thrive-to-strive-95.vercel.app';
+  doc.open();
+  doc.write(`<!doctype html><html><head><meta charset="utf-8"><title>Send a Win · QR Poster</title><style>
+    @page { size: letter portrait; margin: 0.5in; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Segoe UI", Arial, Helvetica, sans-serif; color: #0b1220; background: #fff; }
+    .poster { max-width: 7.5in; margin: 0 auto; text-align: center; padding: 0.2in 0.15in; }
+    .kicker { font-size: 12px; letter-spacing: 0.22em; font-weight: 800; color: #b06a00; }
+    h1 { font-size: 46px; line-height: 1.02; margin: 12px 0 6px; text-transform: uppercase; letter-spacing: -0.01em; }
+    h2 { font-size: 21px; margin: 0 0 20px; font-weight: 600; color: #23324a; }
+    .code { display: inline-block; padding: 16px; border: 6px solid #03070f; border-radius: 18px; background: #fff; }
+    .code img { display: block; width: 3.5in; height: 3.5in; }
+    .steps { display: flex; justify-content: center; gap: 14px; margin: 24px 0 8px; padding: 0; list-style: none; text-align: left; }
+    .steps li { flex: 1; max-width: 2.3in; font-size: 13px; line-height: 1.4; background: #f2f5fa; border-radius: 12px; padding: 10px 12px; }
+    .steps b { display: block; font-size: 11px; letter-spacing: 0.14em; color: #b06a00; margin-bottom: 2px; }
+    .cats { font-size: 13px; font-weight: 700; margin-top: 14px; color: #0b1220; }
+    .url { font-size: 12px; color: #3d4b63; margin-top: 8px; word-break: break-all; }
+    .foot { margin-top: 12px; font-size: 11px; color: #6a7890; letter-spacing: 0.08em; text-transform: uppercase; }
+  </style></head><body><div class="poster">
+    <div class="kicker">THRIVE TO STRIVE 95 · BUILDING 1195</div>
+    <h1>Completed a win?</h1>
+    <h2>Scan the code. Send it in. No login.</h2>
+    <div class="code"><img src="${origin}/assets/img/qr-submit.png" alt="QR code"></div>
+    <ol class="steps">
+      <li><b>STEP 1</b>Scan with your phone camera.</li>
+      <li><b>STEP 2</b>Enter your name and shift.</li>
+      <li><b>STEP 3</b>Pick what you finished and send it.</li>
+    </ol>
+    <div class="cats">Overtime Days · Flow-to-Work · Work Orders Submitted · Maintenance Orders Completed · RedZone Comments</div>
+    <div class="url">${esc(QR_TARGET)}</div>
+    <div class="foot">My tracker · Season 2026</div>
+  </div></body></html>`);
+  doc.close();
+  let fired = false;
+  const go = () => {
+    if (fired) return;
+    fired = true;
+    try { frame.contentWindow.focus(); frame.contentWindow.print(); }
+    catch (e) { toast('Could not open the print dialog.', { type: 'error' }); }
+    setTimeout(() => { try { frame.remove(); } catch (e) { /* ignore */ } }, 60000);
+  };
+  const img = doc.querySelector('img');
+  if (img && !img.complete) {
+    img.onload = () => setTimeout(go, 40);
+    img.onerror = () => setTimeout(go, 400);
+    setTimeout(go, 1500);
+  } else {
+    setTimeout(go, 60);
+  }
+}
+
+let qrCheckBusy = false;
+async function checkQrSubmissions(manual) {
+  if (qrCheckBusy || !App.authed || typeof CloudSync === 'undefined' || !CloudSync.CONFIGURED) return;
+  qrCheckBusy = true;
+  try {
+    const rows = await CloudSync.fetchNewSubmissions();
+    const toMark = [];
+    const fresh = [];
+    rows.forEach(row => {
+      const rowId = Number(row.id);
+      const cat = CATEGORIES[row.category_id];
+      const qty = Math.round(Number(row.qty));
+      const name = String(row.name || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+      const shift = [1, 2, 3, 4].includes(Number(row.shift)) ? Number(row.shift) : 1;
+      const winId = `qr-${rowId}`;
+      if (!Number.isFinite(rowId) || !cat || !name || !(qty > 0) || Store.state.wins.some(w => w.id === winId)) { toMark.push(rowId); return; }
+      fresh.push({ row, cat, qty, name, shift, winId });
+      toMark.push(rowId);
+    });
+    if (fresh.length) {
+      Store.mutate(s => {
+        fresh.forEach(item => {
+          const { row, cat, qty, name, shift, winId } = item;
+          let emp = s.employees.find(e => e.name.trim().toLowerCase() === name.toLowerCase());
+          if (!emp) {
+            emp = { id: Store.newId('E', s.employees), name, shift, role: 'Technician' };
+            s.employees.push(emp);
+          }
+          const value = normalizeValue(cat.id, qty);
+          const points = calcPoints(cat.id, value);
+          const sent = new Date(row.created_at);
+          let date = isNaN(sent.getTime()) ? TODAY_ISO : sent.toISOString().slice(0, 10);
+          if (date > TODAY_ISO || date < `${SEASON}-01-01`) date = TODAY_ISO;
+          s.wins.push({
+            id: winId, employeeId: emp.id, categoryId: cat.id, value, points,
+            note: String(row.note || '').trim().slice(0, 240), date, status: 'pending', source: 'qr',
+            createdAt: row.created_at || nowISO(), reviewedAt: null
+          });
+          s.activity.unshift(makeActivity('win', `QR submission from ${emp.name}: ${cat.short} · ${fmtInt(points)} pts awaiting my call`, { winId, employeeId: emp.id, categoryId: cat.id }));
+        });
+        s.activity = s.activity.slice(0, 200);
+      });
+      renderPage({ preserve: true });
+      const msg = fresh.length === 1 ? '1 new QR win is waiting in my inbox.' : `${fresh.length} new QR wins are waiting in my inbox.`;
+      toast(msg, {
+        type: 'success', icon: 'inbox',
+        action: { label: 'Open inbox', run: () => {
+          if ((document.body.dataset.page || '') === 'review') {
+            const el = document.getElementById('inbox');
+            if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          } else { location.href = 'review.html#inbox'; }
+        } }
+      });
+    } else if (manual) {
+      toast('No new QR submissions.', { type: 'info', icon: 'inbox' });
+    }
+    /* Mark rows as imported so they are not offered again on another device. */
+    await Promise.all(toMark.filter(id => Number.isFinite(id)).map(id => CloudSync.markSubmissionImported(id).catch(() => { /* a later check retries quietly */ })));
+  } catch (err) {
+    if (manual) toast((err && err.message) || 'Could not check for QR submissions.', { type: 'error', icon: 'alertTriangle' });
+  } finally {
+    qrCheckBusy = false;
+  }
 }
 
 /* ============================================================
@@ -1215,6 +1353,23 @@ Object.assign(TTS.actions, {
     form.winValue.value = normalizeValue(cat.id, next);
     updateWinPreview();
   },
+  'check-submissions': () => checkQrSubmissions(true),
+  'copy-qr-link': async () => {
+    const link = QR_TARGET;
+    let ok = false;
+    try {
+      if (navigator.clipboard && navigator.clipboard.writeText) { await navigator.clipboard.writeText(link); ok = true; }
+    } catch (e) { ok = false; }
+    if (!ok) {
+      const tmp = document.createElement('textarea');
+      tmp.value = link; tmp.setAttribute('readonly', ''); tmp.style.cssText = 'position:fixed;left:-9999px;top:0';
+      document.body.appendChild(tmp); tmp.select();
+      try { ok = document.execCommand('copy'); } catch (e) { ok = false; }
+      tmp.remove();
+    }
+    toast(ok ? 'Submit link copied.' : 'Copy failed. Select the link text and copy it.', { type: ok ? 'success' : 'error', icon: 'link' });
+  },
+  'print-qr': () => printQrPoster(),
   'auth-magic': () => requestAuthEmail('magic'),
   'auth-forgot': () => requestAuthEmail('recovery'),
   'auth-retry': () => { enterApp(); },
@@ -1412,9 +1567,9 @@ function authGateHTML(o) {
       </div>
       <div class="auth-gate__head">
         <span class="auth-gate__lock">${icon('lock')}</span>
-        <span class="eyebrow eyebrow--gold">MASTER ACCESS</span>
-        <h1>Cloud workspace sign in</h1>
-        <p>Every teammate, win, and target lives in Supabase. Sign in with the master account to open the boards on this device.</p>
+        <span class="eyebrow eyebrow--gold">MY TRACKER · MASTER ACCESS</span>
+        <h1>Sign in to my tracker</h1>
+        <p>My tracker lives in Supabase. Sign in with the master account to open my boards on this device.</p>
       </div>
       ${body}
       <div class="auth-gate__foot">${icon('database')}<span>Cloud-backed by Supabase${cs.host ? ' · ' + esc(cs.host) : ''} · No tracker data is stored in this browser</span></div>
@@ -1531,6 +1686,7 @@ async function enterApp() {
   scrollToHashTarget();
   if (wantNew) openWinModal({});
   if (App.recoveryPending) { App.recoveryPending = false; openRecoveryModal(); }
+  setTimeout(() => { checkQrSubmissions(false); }, 500);
 }
 
 /* Jump to the section named in the URL hash (#cloud, #master, #scoring…) once the page has rendered. */
@@ -1655,6 +1811,11 @@ function initApp() {
   renderShell();
   bindGlobalEvents();
   window.addEventListener('hashchange', scrollToHashTarget);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && App.authed) checkQrSubmissions(false);
+  });
+  window.addEventListener('online', () => { if (App.authed) checkQrSubmissions(false); });
+  setInterval(() => { if (App.authed && document.visibilityState === 'visible') checkQrSubmissions(false); }, 60000);
   registerServiceWorker();
   bootAuth();
 }

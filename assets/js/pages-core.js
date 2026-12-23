@@ -1,4 +1,4 @@
-/* THRIVE TO STRIVE 95 — Command Center, Leaderboard, Shift Arena */
+/* THRIVE TO STRIVE 95 — My Tracker (home), Leaderboard, Shift Arena */
 
 function activityIcon(type) {
   return { approve: 'checkCircle', reject: 'rotateCcw', win: 'bolt', team: 'users', system: 'compass', backup: 'cloudCheck' }[type] || 'sparkles';
@@ -38,7 +38,7 @@ function chartCardHTML(cfg) {
 }
 
 /* ============================================================
-   COMMAND CENTER
+   MY TRACKER (HOME)
    ============================================================ */
 const CHAMP_METRIC_SHORT = { ot: 'OT Days', ftw: 'FTW', mos: 'WO Sub', moc: 'MO Done', rzc: 'RZ' };
 TTS.pages.command = function renderCommand() {
@@ -65,16 +65,20 @@ TTS.pages.command = function renderCommand() {
     <div class="hero__bg" aria-hidden="true"></div>
     <div class="hero__copy">
       <div class="hero__chips">
-        <span class="live-chip"><i></i>LIVE COMMAND DECK</span>
+        <span class="live-chip"><i></i>MY TRACKER</span>
         <span class="hero-chip">SEASON 2026</span>
         <span class="hero-chip">BUILDING 1195</span>
         <span class="hero-chip">EST. 1995</span>
       </div>
-      <h1 class="hero__title">Thrive on the floor.<br><span class="gold-text">Strive for the score.</span></h1>
-      <p class="hero__desc">Five metrics move Building 1195: overtime days, flow-to-work, work orders submitted, maintenance orders completed, and RedZone comments. Every verified win adds Strive Points for you and your shift.</p>
+      <h1 class="hero__title">Track every win.<br><span class="gold-text">Strive for my score.</span></h1>
+      <p class="hero__desc">This is my tracker for Building 1195. I log wins here, and anyone on the floor can send theirs in with the QR code. Every win I approve adds Strive Points using my category values: overtime days, flow-to-work, work orders submitted, maintenance orders completed, and RedZone comments.</p>
       <div class="hero__actions">
-        <button type="button" class="btn btn--gold" data-action="open-win">${icon('bolt')}<span>Record a Win</span></button>
-        <a class="btn btn--ghost" href="shifts.html">${icon('zap')}<span>Shift vs Shift</span></a>
+        <button type="button" class="btn btn--gold" data-action="open-win">${icon('bolt')}<span>Log a Win</span></button>
+        <a class="btn btn--ghost" href="review.html#qr">${icon('inbox')}<span>QR &amp; Inbox</span></a>
+      </div>
+      <div class="quick-log" aria-label="Quick log">
+        <span class="quick-log__label">${icon('bolt')}Quick log</span>
+        ${CATEGORY_ORDER.map(id => { const c = CATEGORIES[id]; return `<button type="button" class="quick-log__btn" style="--c:${c.color};--c-rgb:${c.rgb}" data-action="open-win" data-cat="${id}">${icon(c.icon)}<span>${esc(c.short)}</span></button>`; }).join('')}
       </div>
     </div>
     <div class="hero__visual">
@@ -84,8 +88,8 @@ TTS.pages.command = function renderCommand() {
       </div>
       <div class="hero__readout">
         <span><b>${fmtInt(seasonSum.points)}</b>season pts</span>
-        <span><b>${seasonSum.wins}</b>verified wins</span>
-        <span><b>4</b>shifts</span>
+        <span><b>${seasonSum.wins}</b>counted wins</span>
+        <span><b>${Store.state.employees.length}</b>people</span>
       </div>
     </div>
   </section>`;
@@ -95,24 +99,24 @@ TTS.pages.command = function renderCommand() {
     <article class="kpi-card kpi-card--gold" style="--c:#ffb31f;--c-rgb:255,179,31;--i:0">
       <div class="kpi-card__top"><span class="kpi-card__label">${icon('sparkles')}Strive Points</span><span class="kpi-card__tag">${cat ? esc(cat.short) : esc(period.label)}</span></div>
       <div class="kpi-card__value">${fmtInt(verifiedSum.points)}</div>
-      <div class="kpi-card__foot"><span>${verifiedSum.wins ? fmtInt(avgPoints) + ' avg pts / win' : 'No verified wins in this view yet'}</span>${sparkline(series.map(r => r.points), '#ffb31f')}</div>
+      <div class="kpi-card__foot"><span>${verifiedSum.wins ? fmtInt(avgPoints) + ' avg pts / win' : 'No counted wins in this view yet'}</span>${sparkline(series.map(r => r.points), '#ffb31f')}</div>
     </article>
     <article class="kpi-card kpi-card--cyan" style="--c:#22e4ff;--c-rgb:34,228,255;--i:1">
-      <div class="kpi-card__top"><span class="kpi-card__label">${icon('checkCircle')}Verified Wins</span><span class="kpi-card__tag">${verifiedRate}% verified</span></div>
+      <div class="kpi-card__top"><span class="kpi-card__label">${icon('checkCircle')}Counted Wins</span><span class="kpi-card__tag">${verifiedRate}% approved</span></div>
       <div class="kpi-card__value">${fmtInt(verifiedSum.wins)}</div>
       <div class="kpi-card__foot"><span>${allEntries.length ? verifiedRate + '% of ' + fmtInt(allEntries.length) + ' entries in view' : 'No entries in view'}</span>${sparkline(series.map(r => r.wins), '#22e4ff')}</div>
     </article>
     <article class="kpi-card kpi-card--lime" style="--c:#dbe7f5;--c-rgb:219,231,245;--i:2">
-      <div class="kpi-card__top"><span class="kpi-card__label">${icon('users')}Active Team</span><span class="kpi-card__tag">${team.length} in view</span></div>
+      <div class="kpi-card__top"><span class="kpi-card__label">${icon('users')}People Tracked</span><span class="kpi-card__tag">${team.length} in view</span></div>
       <div class="kpi-card__value">${fmtInt(team.length)}</div>
-      <div class="kpi-card__foot"><span>${withWins.length} of ${team.length} logged a verified win</span>
+      <div class="kpi-card__foot"><span>${withWins.length} of ${team.length} logged a counted win</span>
         <span class="avatar-stack">${withWins.slice(0, 4).map(r => avatar(r.employee, 'xs')).join('')}</span>
       </div>
     </article>
     <article class="kpi-card ${pending.length ? 'kpi-card--pink' : 'kpi-card--calm'}" style="--c:${pending.length ? '#ff7a2f' : '#dbe7f5'};--c-rgb:${pending.length ? '255,122,47' : '219,231,245'};--i:3">
-      <div class="kpi-card__top"><span class="kpi-card__label">${icon('inbox')}Pending Review</span><span class="kpi-card__tag">${pending.length ? 'Needs a call' : 'All clear'}</span></div>
+      <div class="kpi-card__top"><span class="kpi-card__label">${icon('inbox')}My Inbox</span><span class="kpi-card__tag">${pending.length ? 'Needs my call' : 'All clear'}</span></div>
       <div class="kpi-card__value">${fmtInt(pending.length)}</div>
-      <div class="kpi-card__foot"><span>${pending.length ? fmtInt(pendingPoints) + ' pts awaiting verification' : 'Every win in view is reviewed'}</span><a class="kpi-link" href="review.html">Open queue${icon('arrowRight')}</a></div>
+      <div class="kpi-card__foot"><span>${pending.length ? fmtInt(pendingPoints) + ' pts waiting for my call' : 'No wins waiting for my call'}</span><a class="kpi-link" href="review.html">Open inbox${icon('arrowRight')}</a></div>
     </article>
   </section>`;
 
@@ -138,7 +142,7 @@ TTS.pages.command = function renderCommand() {
     </button>`;
   }).join('');
   const ringsHTML = `<section class="panel target-rings-panel">
-    ${sectionHead('TARGET LOCK-ON', 'Season Target Rings', `<span class="head-hint">${icon('target')}Verified progress vs ${esc(period.label)} target · click a ring to focus</span>`)}
+    ${sectionHead('TARGET LOCK-ON', 'Season Target Rings', `<span class="head-hint">${icon('target')}Approved progress vs ${esc(period.label)} target · tap a ring to focus</span>`)}
     <div class="ring-gauges">${ringDefs}</div>
   </section>`;
 
@@ -151,7 +155,7 @@ TTS.pages.command = function renderCommand() {
     const top = categoryLeaders({ period: scope.period, shift: scope.shift, role: scope.role }, id)[0];
     const active = scope.category === id;
     return `<button type="button" class="metric-card${active ? ' is-active' : ''}" style="--c:${c.color};--c-rgb:${c.rgb};--i:${idx + 4}" data-action="pick-metric" data-cat="${id}" aria-pressed="${active}">
-      <span class="metric-card__head"><span class="metric-card__ico">${icon(c.icon)}</span><span class="metric-card__rate">${esc(c.rateLabel)}</span></span>
+      <span class="metric-card__head"><span class="metric-card__ico">${icon(c.icon)}</span><span class="metric-card__rate">${esc(rateLabel(id))}</span></span>
       <span class="metric-card__name">${esc(c.name)}</span>
       <span class="metric-card__value">${fmtValue(id, m.value)}<small>${esc(c.unit)}</small></span>
       <span class="metric-card__points">${fmtInt(m.points)} pts <i></i> ${m.wins} win${m.wins === 1 ? '' : 's'}</span>
@@ -161,7 +165,7 @@ TTS.pages.command = function renderCommand() {
   }).join('');
 
   const metricSection = `<section class="metric-section">
-    ${sectionHead('THE FIVE METRICS', 'Metric Pulse', `<span class="head-hint">${icon('info')}Click a card to focus the whole board</span>${linkArrow('metrics.html', 'Open vault')}`)}
+    ${sectionHead('WHAT I TRACK', 'Metric Pulse', `<span class="head-hint">${icon('info')}Tap a card to focus the whole board · <a href="data.html#values">adjust values</a></span>${linkArrow('metrics.html', 'Open vault')}`)}
     <div class="metric-grid">${metricCards}</div>
   </section>`;
 
@@ -217,10 +221,10 @@ TTS.pages.command = function renderCommand() {
     </button>`).join('') : '';
   const lbPreview = `<section class="panel lb-preview">
     ${sectionHead('TOP FIVE', cat ? 'Leaderboard · ' + esc(cat.short) : 'Leaderboard', linkArrow('leaderboard.html', 'Full ladder'))}
-    <div class="lb-head"><span>#</span><span></span><span>Teammate</span><span>Shift</span><span>Wins</span><span>${cat ? esc(cat.short) : 'Points'}</span><span></span></div>
+    <div class="lb-head"><span>#</span><span></span><span>Person</span><span>Shift</span><span>Wins</span><span>${cat ? esc(cat.short) : 'Points'}</span><span></span></div>
     <div class="lb-list">${lbRows || (Store.state.employees.length
-      ? emptyState('trophy', 'No teammates in view', 'Try a wider shift or designation filter.')
-      : emptyState('users', 'Your roster is empty', 'Add the first teammate to start the 2026 season.', `<button type="button" class="btn btn--gold btn--sm" data-action="open-add-employee">${icon('userPlus')}<span>Add Teammate</span></button>`))}</div>
+      ? emptyState('trophy', 'No people in view', 'Try a wider shift or designation filter.')
+      : emptyState('users', 'No people yet', 'Add yourself first, then anyone else you track, to start the 2026 season.', `<button type="button" class="btn btn--gold btn--sm" data-action="open-add-employee">${icon('userPlus')}<span>Add Person</span></button>`))}</div>
   </section>`;
 
   /* Champion spotlight */
@@ -258,7 +262,7 @@ TTS.pages.command = function renderCommand() {
   } else {
     championHTML = `<section class="panel champion-card champion-card--empty">
       <div class="champion-card__top"><span class="section-kicker">CHAMPION SPOTLIGHT</span></div>
-      ${emptyState('crown', 'The crown is open', 'No verified wins match this view yet. Record and verify a win to crown the first leader.')}
+      ${emptyState('crown', 'The crown is open', 'No approved wins match this view yet. Log a win to crown the first leader.')}
     </section>`;
   }
 
@@ -272,27 +276,27 @@ TTS.pages.command = function renderCommand() {
           <span class="queue-mini__ico" style="--c:${c.color};--c-rgb:${c.rgb}">${icon(c.icon)}</span>
           <div class="queue-mini__main">
             <div class="queue-mini__top"><strong>${esc(emp.name)}</strong><span>+${fmtInt(w.points)} pts</span></div>
-            <div class="queue-mini__meta">${esc(c.short)} · ${fmtValue(w.categoryId, w.value)} ${esc(c.unit)} · ${fmtShort(w.date)}</div>
+            <div class="queue-mini__meta">${w.source === 'qr' ? '<span class="qr-tag">via QR</span> · ' : ''}${esc(c.short)} · ${fmtValue(w.categoryId, w.value)} ${esc(c.unit)} · ${fmtShort(w.date)}</div>
             <p>${esc(w.note || 'No note added.')}</p>
           </div>
           <div class="queue-mini__actions">
-            <button type="button" class="mini-btn mini-btn--approve" data-action="approve-win" data-id="${esc(w.id)}" title="Verify win" aria-label="Verify win for ${esc(emp.name)}">${icon('check')}</button>
+            <button type="button" class="mini-btn mini-btn--approve" data-action="approve-win" data-id="${esc(w.id)}" title="Approve win" aria-label="Approve win for ${esc(emp.name)}">${icon('check')}</button>
             <button type="button" class="mini-btn mini-btn--reject" data-action="reject-win" data-id="${esc(w.id)}" title="Return win" aria-label="Return win for ${esc(emp.name)}">${icon('x')}</button>
           </div>
         </div>`;
       }).join('')
-    : emptyState('checkCircle', 'Inbox zero', 'Every win in this view is verified. New entries will wait here for a call.');
+    : emptyState('checkCircle', 'Inbox zero', 'No QR submissions are waiting. Share the QR code so people can send wins in.', `<a class="btn btn--ghost btn--sm" href="review.html#qr">${icon('inbox')}<span>QR code</span></a>`);
 
   const reviewPanel = `<section class="panel review-preview">
-    ${sectionHead('VERIFICATION BAY', 'Pending Review', `${pending.length ? `<span class="count-badge">${pending.length} waiting</span>` : ''}${linkArrow('review.html', 'Open queue')}`)}
+    ${sectionHead('FROM THE FLOOR', 'My Inbox', `${pending.length ? `<span class="count-badge">${pending.length} waiting</span>` : ''}${linkArrow('review.html#qr', 'QR & inbox')}`)}
     <div class="queue-mini-list">${reviewPreview}</div>
-    ${pending.length > 3 ? `<div class="panel-foot-link"><a href="review.html" class="text-link">See all ${pending.length} pending wins${icon('arrowRight')}</a></div>` : ''}
+    ${pending.length > 3 ? `<div class="panel-foot-link"><a href="review.html" class="text-link">See all ${pending.length} wins waiting for my call${icon('arrowRight')}</a></div>` : ''}
   </section>`;
 
   /* Activity */
   const activity = Store.state.activity.slice(0, 6);
   const activityPanel = `<section class="panel activity-panel">
-    ${sectionHead('LIVE FEED', 'Activity Stream', `<span class="head-hint">${icon('bolt')}Global</span>`)}
+    ${sectionHead('MY FEED', 'Recent Activity', `<span class="head-hint">${icon('bolt')}Latest first</span>`)}
     <div class="act-list">
       ${activity.length ? activity.map(a => `<div class="act-item">
         <span class="act-ico act-ico--${esc(a.type)}">${icon(activityIcon(a.type))}</span>
@@ -301,9 +305,23 @@ TTS.pages.command = function renderCommand() {
     </div>
   </section>`;
 
+  /* QR intake strip */
+  const qrBanner = `<section class="panel qr-banner" aria-label="QR intake">
+    <div class="qr-banner__code"><img src="assets/img/qr-submit.svg" width="112" height="112" alt="QR code for the win submission page" decoding="async"></div>
+    <div class="qr-banner__copy">
+      <span class="section-kicker">QR INTAKE</span>
+      <h2>Let people send their wins</h2>
+      <p>Share or print this code. Anyone can scan it, pick one or more categories, and send what they finished. No login needed. Each submission waits in my inbox until I approve it.</p>
+    </div>
+    <div class="qr-banner__actions">
+      <a class="btn btn--gold btn--sm" href="review.html#qr">${icon('inbox')}<span>QR &amp; Inbox</span></a>
+      <button type="button" class="btn btn--ghost btn--sm" data-action="print-qr">${icon('save')}<span>Print QR</span></button>
+    </div>
+  </section>`;
+
   return `<div class="page">
     ${heroHTML}
-    ${filterBar(['period', 'category', 'shift', 'role'], `${fmtInt(approved.length)} verified win${approved.length === 1 ? '' : 's'} in view`)}
+    ${filterBar(['period', 'category', 'shift', 'role'], `${fmtInt(approved.length)} approved win${approved.length === 1 ? '' : 's'} in view`)}
     ${kpiHTML}
     ${ringsHTML}
     ${metricSection}
@@ -312,6 +330,7 @@ TTS.pages.command = function renderCommand() {
       <div class="col-4">${shiftPanel}</div>
     </div>
     ${showdown}
+    ${qrBanner}
     <div class="grid grid--12">
       <div class="col-7">${lbPreview}</div>
       <div class="col-5">${championHTML}</div>
@@ -321,8 +340,8 @@ TTS.pages.command = function renderCommand() {
       <div class="col-5">${activityPanel}</div>
     </div>
     <footer class="page-foot">
-      <span>${brandMark(22)} Thrive To Strive 95 · Building 1195</span>
-      <span>Season 2026 · Cloud-backed by Supabase · <a href="data.html#cloud">Cloud sync</a> · <a href="data.html">Data Vault</a></span>
+      <span>${brandMark(22)} Thrive To Strive 95 · My Tracker</span>
+      <span>Season 2026 · Cloud-backed by Supabase · <a href="data.html#values">Category values</a> · <a href="data.html">Data Vault</a></span>
     </footer>
   </div>`;
 };
@@ -348,8 +367,8 @@ TTS.pages.leaderboard = function renderLeaderboard() {
     eyebrow: `HALL OF EXCELLENCE // ${esc(period.label.toUpperCase())}`,
     tone: 'gold',
     title: 'Leaderboard',
-    desc: `Every verified win, ranked. ${cat ? 'Ordered by <strong>' + esc(cat.name) + '</strong> for this view.' : 'Ordered by <strong>Strive Points</strong> across all five metrics.'} Use the filter deck to slice by shift, designation, or metric.`,
-    actions: `<a class="btn btn--ghost" href="guide.html#scoring">${icon('bookOpen')}<span>Scoring rules</span></a><button type="button" class="btn btn--gold" data-action="open-win">${icon('plus')}<span>Record a Win</span></button>`
+    desc: `Every approved win, ranked. ${cat ? 'Ordered by <strong>' + esc(cat.name) + '</strong> for this view.' : 'Ordered by <strong>Strive Points</strong> across all five categories.'} Use the filter deck to slice by shift, designation, or category.`,
+    actions: `<a class="btn btn--ghost" href="guide.html#scoring">${icon('bookOpen')}<span>Scoring rules</span></a><button type="button" class="btn btn--gold" data-action="open-win">${icon('plus')}<span>Log a Win</span></button>`
   });
 
   const ordered = [top[1], top[0], top[2]].filter(Boolean);
@@ -368,14 +387,14 @@ TTS.pages.leaderboard = function renderLeaderboard() {
         <span class="podium-card__name">${esc(r.employee.name)}</span>
         <span class="badge-row">${roleBadge(r.employee.role)}${shiftChip(r.employee.shift)}</span>
       </button>
-      <div class="podium-card__score"><strong>${cat ? fmtValue(cat.id, r.metrics[cat.id].value) : fmtInt(r.points)}<small>${cat ? esc(cat.unit) : 'pts'}</small></strong><span>${r.wins} verified win${r.wins === 1 ? '' : 's'}${cat ? ' · ' + fmtInt(r.points) + ' pts' : ''}</span></div>
+      <div class="podium-card__score"><strong>${cat ? fmtValue(cat.id, r.metrics[cat.id].value) : fmtInt(r.points)}<small>${cat ? esc(cat.unit) : 'pts'}</small></strong><span>${r.wins} approved win${r.wins === 1 ? '' : 's'}${cat ? ' · ' + fmtInt(r.points) + ' pts' : ''}</span></div>
       <div class="podium-card__gap">${icon(place === 1 ? 'trendingUp' : 'target')}${gapText}</div>
     </article>`;
   }).join('')}</section>` : '';
 
   const emptyRow = !lb.length
-    ? `<tr><td colspan="11">${emptyState('users', 'Your roster is empty', 'Building 1195 starts fresh with no names. Add the first teammate to open the 2026 season.', `<button type="button" class="btn btn--gold btn--sm" data-action="open-add-employee">${icon('userPlus')}<span>Add Teammate</span></button>`)}</td></tr>`
-    : `<tr><td colspan="11">${emptyState('search', 'No teammates match that search', 'Try a different name, designation, or shift.', `<button type="button" class="btn btn--ghost btn--sm" data-action="clear-lb-search">Clear search</button>`)}</td></tr>`;
+    ? `<tr><td colspan="11">${emptyState('users', 'No people yet', 'The tracker starts fresh with no names. Add yourself first to open the 2026 season.', `<button type="button" class="btn btn--gold btn--sm" data-action="open-add-employee">${icon('userPlus')}<span>Add Person</span></button>`)}</td></tr>`
+    : `<tr><td colspan="11">${emptyState('search', 'No people match that search', 'Try a different name, designation, or shift.', `<button type="button" class="btn btn--ghost btn--sm" data-action="clear-lb-search">Clear search</button>`)}</td></tr>`;
   const rowsHTML = filtered.length ? filtered.map(r => `<tr class="lb-tr${r.rank <= 3 ? ' is-top' : ''}">
       <td><span class="rank-pill rank-pill--${r.rank <= 3 ? r.rank : 'n'}">${r.rank}</span></td>
       <td>
@@ -393,16 +412,16 @@ TTS.pages.leaderboard = function renderLeaderboard() {
 
   const table = `<section class="panel table-panel">
     <div class="table-tools">
-      <div class="search-box">${icon('search')}<input type="search" data-search="lbSearch" value="${esc(App.local.lbSearch)}" placeholder="Search teammate, designation, or shift…" aria-label="Search leaderboard" autocomplete="off"></div>
+      <div class="search-box">${icon('search')}<input type="search" data-search="lbSearch" value="${esc(App.local.lbSearch)}" placeholder="Search person, designation, or shift…" aria-label="Search leaderboard" autocomplete="off"></div>
       <div class="table-tools__meta">
-        <span>${filtered.length} of ${lb.length} teammates</span>
+        <span>${filtered.length} of ${lb.length} people</span>
         <span class="pill-note">${icon(cat ? cat.icon : 'trophy')} Ranked by ${esc(scoreName)}</span>
       </div>
     </div>
     <div class="table-scroll">
       <table class="data-table lb-table">
         <thead><tr>
-          <th class="th-rank">Rank</th><th>Teammate</th><th>Shift</th><th class="num">Wins</th>
+          <th class="th-rank">Rank</th><th>Person</th><th>Shift</th><th class="num">Wins</th>
           ${CATEGORY_ORDER.map(id => `<th class="num col-metric${scope.category === id ? ' is-sel' : ''}" title="${esc(CATEGORIES[id].name)}">${esc(CATEGORIES[id].short)}</th>`).join('')}
           <th class="num">Points</th><th></th>
         </tr></thead>
@@ -410,22 +429,22 @@ TTS.pages.leaderboard = function renderLeaderboard() {
       </table>
     </div>
     <div class="table-foot">
-      <span>${icon('info')} Metric columns show raw verified totals for the selected period. Points are calculated with each metric’s scoring rate.</span>
-      <span>${lb.filter(r => r.wins > 0).length} teammates on the board</span>
+      <span>${icon('info')} Category columns show raw approved totals for the selected period. Points are calculated with each category’s current value.</span>
+      <span>${lb.filter(r => r.wins > 0).length} people on the board</span>
     </div>
   </section>`;
 
   const formula = `<section class="formula-strip" aria-label="Scoring rates">
-    ${CATEGORY_ORDER.map(id => { const c = CATEGORIES[id]; return `<div class="formula-item" style="--c:${c.color};--c-rgb:${c.rgb}"><span class="formula-item__ico">${icon(c.icon)}</span><div><strong>${esc(c.short)}</strong><span>${esc(c.rateLabel)}</span></div></div>`; }).join('')}
+    ${CATEGORY_ORDER.map(id => { const c = CATEGORIES[id]; return `<div class="formula-item" style="--c:${c.color};--c-rgb:${c.rgb}"><span class="formula-item__ico">${icon(c.icon)}</span><div><strong>${esc(c.short)}</strong><span>${esc(rateLabel(id))}</span></div></div>`; }).join('')}
   </section>`;
 
   return `<div class="page">
     ${hero}
-    ${filterBar(['period', 'category', 'shift', 'role'], `${fmtInt(winScope(scope, { status: 'approved' }).length)} verified wins in view`)}
+    ${filterBar(['period', 'category', 'shift', 'role'], `${fmtInt(winScope(scope, { status: 'approved' }).length)} approved wins in view`)}
     ${podium}
     ${table}
     ${formula}
-    <footer class="page-foot"><span>${brandMark(22)} Thrive To Strive 95 · Hall of Excellence</span><span>Only verified wins count toward rankings.</span></footer>
+    <footer class="page-foot"><span>${brandMark(22)} Thrive To Strive 95 · Hall of Excellence</span><span>Only approved wins count toward rankings · <a href="data.html#values">Adjust category values</a></span></footer>
   </div>`;
 };
 
@@ -450,8 +469,8 @@ TTS.pages.shifts = function renderShifts() {
     eyebrow: `SHIFT ARENA // FOUR CREWS. ONE STANDARD. // ${esc(period.label.toUpperCase())}`,
     tone: 'cyan',
     title: 'Shift Arena',
-    desc: `Four shifts go head-to-head across Building 1195. ${cat ? 'This board ranks crews by <strong>' + esc(cat.name) + '</strong>.' : 'This board ranks crews by <strong>Strive Points</strong>.'} Filter by period, metric, or designation.`,
-    actions: `<a class="btn btn--ghost" href="roster.html">${icon('users')}<span>View roster</span></a><button type="button" class="btn btn--gold" data-action="open-win">${icon('plus')}<span>Record a Win</span></button>`
+    desc: `Four shifts go head-to-head across Building 1195. ${cat ? 'This board ranks crews by <strong>' + esc(cat.name) + '</strong>.' : 'This board ranks crews by <strong>Strive Points</strong>.'} Filter by period, category, or designation.`,
+    actions: `<a class="btn btn--ghost" href="roster.html">${icon('users')}<span>View people</span></a><button type="button" class="btn btn--gold" data-action="open-win">${icon('plus')}<span>Log a Win</span></button>`
   });
 
   const cards = shifts.map((s, idx) => {
@@ -537,7 +556,7 @@ TTS.pages.shifts = function renderShifts() {
         return `<article class="panel ms-card${scope.category === id ? ' is-sel' : ''}" style="--c:${c.color};--c-rgb:${c.rgb}">
           <div class="ms-card__head">
             <span class="ms-card__ico">${icon(c.icon)}</span>
-            <div class="ms-card__title"><h3>${esc(c.name)}</h3><span>${esc(c.rateLabel)}</span></div>
+            <div class="ms-card__title"><h3>${esc(c.name)}</h3><span>${esc(rateLabel(id))}</span></div>
             <span class="ms-card__total">${fmtValue(id, vals.reduce((a, v) => a + v.value, 0))}<small>${esc(c.unit)}</small></span>
           </div>
           <div class="ms-rows">

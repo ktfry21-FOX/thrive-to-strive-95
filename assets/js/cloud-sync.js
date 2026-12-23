@@ -8,13 +8,14 @@ const CloudSync = (() => {
   const rawCfg = (typeof window !== 'undefined' && window.TTS95_CONFIG) || {};
   const config = Object.assign({
     supabaseUrl: '', supabaseAnonKey: '', masterEmail: '',
-    table: 'tts95_state', snapshotTable: 'tts95_snapshots', stateId: 'building-1195'
+    table: 'tts95_state', snapshotTable: 'tts95_snapshots', submissionTable: 'tts95_submissions', stateId: 'building-1195'
   }, rawCfg);
   const url = String(config.supabaseUrl || '').trim().replace(/\/+$/, '');
   const key = String(config.supabaseAnonKey || '').trim();
   const masterEmail = String(config.masterEmail || '').trim().toLowerCase();
   const table = String(config.table || 'tts95_state').replace(/[^a-zA-Z0-9_]/g, '') || 'tts95_state';
   const snapshotTable = String(config.snapshotTable || 'tts95_snapshots').replace(/[^a-zA-Z0-9_]/g, '') || 'tts95_snapshots';
+  const submissionTable = String(config.submissionTable || 'tts95_submissions').replace(/[^a-zA-Z0-9_]/g, '') || 'tts95_submissions';
   const stateId = String(config.stateId || 'building-1195');
   const CONFIGURED = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)*\.supabase\.co$/i.test(url) && key.length > 20 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(masterEmail);
   const SESSION_KEY = 'tts95.session.v1';
@@ -62,7 +63,7 @@ const CloudSync = (() => {
       configured: CONFIGURED, status, message,
       signedIn: !!session, email: session && session.user ? session.user.email : '', masterEmail,
       lastPushedAt, lastPulledAt, lastSnapshotAt,
-      stateId, table, snapshotTable, host: url.replace(/^https:\/\//, '')
+      stateId, table, snapshotTable, submissionTable, host: url.replace(/^https:\/\//, '')
     };
   }
   function emit() {
@@ -454,6 +455,25 @@ const CloudSync = (() => {
     return Array.isArray(rows) ? rows : [];
   }
 
+  /* ---------- QR SUBMISSIONS ----------
+     The public form can only INSERT rows (status 'new'). The master account can read
+     those rows and flip them to 'imported'. Nothing else is allowed by RLS. */
+  async function fetchNewSubmissions() {
+    requireConfig();
+    const rows = await rest(`${submissionTable}?status=eq.new&select=id,created_at,name,shift,category_id,qty,note&order=created_at.asc&limit=200`);
+    return Array.isArray(rows) ? rows : [];
+  }
+
+  async function markSubmissionImported(id) {
+    requireConfig();
+    await rest(`${submissionTable}?id=eq.${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: { Prefer: 'return=minimal' },
+      body: { status: 'imported' }
+    });
+    return true;
+  }
+
   function schedulePush(delay) {
     if (!CONFIGURED || !session) return;
     clearTimeout(timer);
@@ -492,6 +512,6 @@ const CloudSync = (() => {
 
   return {
     CONFIGURED, info, restoreSession, signInWithPassword, sendMagicLink, sendRecovery, updatePassword, signOut,
-    fetchState, push, pull, snapshot, listSnapshots, schedulePush
+    fetchState, push, pull, snapshot, listSnapshots, schedulePush, fetchNewSubmissions, markSubmissionImported
   };
 })();

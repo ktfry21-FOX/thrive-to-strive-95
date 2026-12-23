@@ -11,48 +11,33 @@ const CATEGORY_ORDER = ['ot', 'ftw', 'mos', 'moc', 'rzc'];
 const CATEGORIES = {
   ot: {
     id: 'ot', name: 'Overtime Days', short: 'OT Days', unit: 'days', unitOne: 'day', unitShort: 'd',
-    rate: 10, step: 1, decimals: 0, defaultQty: 1,
+    step: 1, decimals: 0, defaultQty: 1,
     color: '#22e4ff', rgb: '34,228,255', icon: 'clock', weight: 18,
-    desc: 'Every day of overtime worked to protect the shift, cover gaps, and finish the job.',
-    rateLabel: '10 pts / day',
-    rateHelp: 'Each overtime day adds 10 Strive Points.',
-    countLabel: 'Overtime days × 10'
+    desc: 'Every day of overtime worked to protect the shift, cover gaps, and finish the job.'
   },
   ftw: {
     id: 'ftw', name: 'Flow-to-Work', short: 'FTW', unit: 'flows', unitOne: 'flow', unitShort: 'flows',
-    rate: 10, step: 1, decimals: 0, defaultQty: 1,
+    step: 1, decimals: 0, defaultQty: 1,
     color: '#ffb31f', rgb: '255,179,31', icon: 'flow', weight: 24,
-    desc: 'Every time you flow to work and keep product moving from inbound to outbound without delay.',
-    rateLabel: '10 pts / flow',
-    rateHelp: 'Each time you flow to work adds 10 Strive Points.',
-    countLabel: 'Flows to work × 10'
+    desc: 'Every time you flow to work and keep product moving from inbound to outbound without delay.'
   },
   mos: {
     id: 'mos', name: 'Work Orders Submitted', short: 'WO Submitted', unit: 'orders', unitOne: 'order', unitShort: 'ord',
-    rate: 5, step: 1, decimals: 0, defaultQty: 5,
+    step: 1, decimals: 0, defaultQty: 5,
     color: '#ff7a2f', rgb: '255,122,47', icon: 'clipboardPlus', weight: 18,
-    desc: 'Work orders raised for faults, wear, or preventive care. Each work order submitted earns points.',
-    rateLabel: '5 pts / order',
-    rateHelp: 'Each work order submitted adds 5 Strive Points.',
-    countLabel: 'Orders submitted × 5'
+    desc: 'Work orders raised for faults, wear, or preventive care. Each work order submitted earns points.'
   },
   moc: {
     id: 'moc', name: 'Maintenance Orders Completed', short: 'MO Completed', unit: 'orders', unitOne: 'order', unitShort: 'ord',
-    rate: 10, step: 1, decimals: 0, defaultQty: 3,
+    step: 1, decimals: 0, defaultQty: 3,
     color: '#3f8cff', rgb: '63,140,255', icon: 'clipboardCheck', weight: 22,
-    desc: 'Maintenance orders closed out and equipment returned to service.',
-    rateLabel: '10 pts / order',
-    rateHelp: 'Each completed maintenance order adds 10 Strive Points.',
-    countLabel: 'Orders completed × 10'
+    desc: 'Maintenance orders closed out and equipment returned to service.'
   },
   rzc: {
     id: 'rzc', name: 'RedZone Comments', short: 'RZ Comments', unit: 'comments', unitOne: 'comment', unitShort: 'cmts',
-    rate: 1, step: 1, decimals: 0, defaultQty: 100,
+    step: 1, decimals: 0, defaultQty: 100,
     color: '#dbe7f5', rgb: '219,231,245', icon: 'message', weight: 18,
-    desc: 'Coaching, recognition, and safety notes logged in RedZone. Every 100 comments earns 100 points.',
-    rateLabel: '100 comments = 100 pts',
-    rateHelp: 'Every comment adds 1 Strive Point.',
-    countLabel: '100 comments = 100 pts (1 per comment)'
+    desc: 'Coaching, recognition, and safety notes logged in RedZone. Every comment earns points.'
   }
 };
 
@@ -79,8 +64,10 @@ const PERIODS = {
   all: { id: 'all', label: 'All Time', short: 'All', start: '0000-01-01', end: '9999-12-31', activeMonths: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], targetFactor: 1 }
 };
 
-/* Annual verified targets, in each metric's own unit. Tune in Data Vault → Season Targets. */
+/* Annual targets (in each metric's own unit) and points per unit.
+   Both are editable in Data Vault → Category Values & Targets. */
 const DEFAULT_TARGETS = { ot: 880, ftw: 1200, mos: 2350, moc: 1300, rzc: 10200 };
+const DEFAULT_RATES = { ot: 10, ftw: 10, mos: 5, moc: 10, rzc: 1 };
 const STATUS_LABELS = { approved: 'Verified', pending: 'Pending', rejected: 'Returned' };
 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
@@ -89,12 +76,39 @@ const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'S
 function clamp(n, min, max) { return Math.min(max, Math.max(min, n)); }
 function sum(arr, pick) { return arr.reduce((a, x) => a + (pick ? pick(x) : x), 0); }
 
-/* Scoring rules (keep in sync with the Field Guide):
-   overtime day 10 · flow-to-work 10 · work order submitted 5 · maintenance order completed 10 · RedZone comment 1 (100 comments = 100 pts) */
+/* Points per unit come from Store.state.settings.rates (defaults: overtime day 10 ·
+   flow-to-work 10 · work order submitted 5 · maintenance order completed 10 · RedZone comment 1). */
+function getRate(categoryId) {
+  if (!CATEGORIES[categoryId]) return 0;
+  const rates = Store.state.settings && Store.state.settings.rates ? Store.state.settings.rates : null;
+  const r = rates ? Number(rates[categoryId]) : NaN;
+  return Number.isFinite(r) && r > 0 ? Math.round(r) : DEFAULT_RATES[categoryId];
+}
 function calcPoints(categoryId, value) {
+  if (!CATEGORIES[categoryId]) return 0;
+  return Math.round(Number(value) * getRate(categoryId));
+}
+function rateLabel(categoryId) {
   const cat = CATEGORIES[categoryId];
-  if (!cat) return 0;
-  return Math.round(Number(value) * cat.rate);
+  if (!cat) return '';
+  const rate = getRate(categoryId);
+  if (categoryId === 'rzc') return `100 comments = ${fmtInt(rate * 100)} pts`;
+  return `${rate} ${rate === 1 ? 'pt' : 'pts'} / ${cat.unitOne}`;
+}
+function rateHelp(categoryId) {
+  const cat = CATEGORIES[categoryId];
+  if (!cat) return '';
+  const rate = getRate(categoryId);
+  const pts = rate === 1 ? '1 Strive Point' : fmtInt(rate) + ' Strive Points';
+  if (categoryId === 'rzc') return `Each RedZone comment adds ${pts}.`;
+  return `Each ${cat.unitOne} adds ${pts}.`;
+}
+function countLabel(categoryId) {
+  const cat = CATEGORIES[categoryId];
+  if (!cat) return '';
+  const rate = getRate(categoryId);
+  if (categoryId === 'rzc') return `100 comments = ${fmtInt(rate * 100)} pts (${rate} per comment)`;
+  return `${cat.name} × ${rate}`;
 }
 
 function normalizeValue(categoryId, value) {
@@ -110,7 +124,7 @@ function makeEmptyData() {
   return {
     version: 3,
     meta: { app: 'Thrive To Strive 95', building: '1195', season: SEASON, createdAt: now, updatedAt: now },
-    settings: { targets: Object.assign({}, DEFAULT_TARGETS) },
+    settings: { targets: Object.assign({}, DEFAULT_TARGETS), rates: Object.assign({}, DEFAULT_RATES) },
     employees: [],
     wins: [],
     activity: [{
@@ -130,7 +144,7 @@ function emptyMetrics() {
 function normalizeData(raw) {
   if (!raw || typeof raw !== 'object') throw new Error('The backup file is empty or unreadable.');
   if (!Array.isArray(raw.employees) || !Array.isArray(raw.wins)) {
-    throw new Error('This file is not a Thrive To Strive 95 backup. Teammates and wins are missing.');
+    throw new Error('This file is not a Thrive To Strive 95 backup. People and wins are missing.');
   }
   const legacyApp = raw.meta && /AURUM/i.test(String(raw.meta.app || ''));
   if (raw.version === 2 || legacyApp) {
@@ -142,11 +156,14 @@ function normalizeData(raw) {
   data.meta.app = 'Thrive To Strive 95';
   data.meta.building = '1195';
   data.meta.season = SEASON;
-  data.settings = Object.assign({ targets: {} }, data.settings || {});
+  data.settings = Object.assign({ targets: {}, rates: {} }, data.settings || {});
   data.settings.targets = Object.assign({}, DEFAULT_TARGETS, data.settings.targets || {});
+  data.settings.rates = Object.assign({}, DEFAULT_RATES, data.settings.rates || {});
   CATEGORY_ORDER.forEach(id => {
     const n = Number(data.settings.targets[id]);
     data.settings.targets[id] = Number.isFinite(n) && n > 0 ? n : DEFAULT_TARGETS[id];
+    const r = Number(data.settings.rates[id]);
+    data.settings.rates[id] = Number.isFinite(r) && r > 0 ? clamp(Math.round(r), 1, 1000) : DEFAULT_RATES[id];
   });
   delete data.settings.autoBackup;
   const seenEmp = new Set();
@@ -164,6 +181,7 @@ function normalizeData(raw) {
       id: String(w.id), employeeId: String(w.employeeId), categoryId: w.categoryId,
       value, points: calcPoints(w.categoryId, value),
       note: String(w.note || '').slice(0, 240), date: String(w.date || TODAY_ISO).slice(0, 10), status,
+      source: w.source === 'qr' ? 'qr' : 'manual',
       createdAt: w.createdAt || new Date().toISOString(), reviewedAt: w.reviewedAt || null
     };
   });

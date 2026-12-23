@@ -1,5 +1,5 @@
 /* Thrive To Strive 95 — service worker: offline shell + installable app */
-const CACHE = 'tts95-shell-v11';
+const CACHE = 'tts95-shell-v12';
 const SHELL = [
   './',
   './index.html',
@@ -11,6 +11,7 @@ const SHELL = [
   './awards.html',
   './data.html',
   './guide.html',
+  './submit.html',
   './manifest.webmanifest',
   './assets/css/fonts.css',
   './assets/css/styles.css',
@@ -24,6 +25,7 @@ const SHELL = [
   './assets/css/system.css',
   './assets/css/synth.css',
   './assets/css/responsive.css',
+  './assets/css/intake.css',
   './assets/fonts/chakra-petch-500.woff2',
   './assets/fonts/chakra-petch-600.woff2',
   './assets/fonts/chakra-petch-700.woff2',
@@ -37,7 +39,10 @@ const SHELL = [
   './assets/js/pages-core.js',
   './assets/js/pages-vault.js',
   './assets/js/pages-system.js',
+  './assets/js/public-submit.js',
   './assets/img/mascot.webp',
+  './assets/img/qr-submit.svg',
+  './assets/img/qr-submit.png',
   './assets/img/mascot-badge.webp',
   './assets/img/icons/icon-192.png',
   './assets/img/icons/icon-512.png',

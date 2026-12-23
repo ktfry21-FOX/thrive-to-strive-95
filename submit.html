@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Send a Win · Thrive To Strive 95</title>
+  <meta name="description" content="Send a completed win to the Thrive To Strive 95 tracker. Pick one or more categories and send. No login needed.">
+  <meta name="theme-color" content="#03070f">
+  <meta name="application-name" content="Thrive To Strive 95">
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/png" sizes="32x32" href="assets/img/icons/favicon-32.png">
+  <link rel="icon" type="image/png" sizes="16x16" href="assets/img/icons/favicon-16.png">
+  <link rel="icon" href="assets/img/icons/favicon.ico" sizes="any">
+  <link rel="apple-touch-icon" sizes="180x180" href="assets/img/icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="stylesheet" href="assets/css/fonts.css">
+  <link rel="stylesheet" href="assets/css/styles.css?v=15">
+</head>
+<body class="pub-body" data-page="submit">
+  <div class="bg-stage" aria-hidden="true">
+    <span class="bg-orb bg-orb--gold"></span>
+    <span class="bg-orb bg-orb--cyan"></span>
+    <span class="bg-orb bg-orb--pink"></span>
+    <span class="bg-sun"></span>
+    <span class="bg-grid"></span>
+    <span class="bg-floor"></span>
+    <span class="bg-scan"></span>
+    <span class="bg-vignette"></span>
+  </div>
+  <a class="skip-link" href="#pubMain">Skip to content</a>
+  <main class="pub-shell" id="pubMain">
+    <header class="pub-brand">
+      <span class="pub-brand__badge"><img src="assets/img/mascot-badge.webp" width="48" height="48" alt="" decoding="async"></span>
+      <span class="pub-brand__txt">
+        <span class="pub-brand__kicker">BUILDING 1195 · SEASON 2026</span>
+        <span class="pub-brand__word">SEND A <b>WIN</b></span>
+      </span>
+    </header>
+
+    <section class="pub-hero">
+      <span class="eyebrow eyebrow--gold">WIN SUBMISSION</span>
+      <h1>Completed a win?<br><span class="gold-text">Send it in.</span></h1>
+      <p>Fill this out and it goes straight to the tracker inbox. No login and no account needed. A win counts after it is approved.</p>
+    </section>
+
+    <noscript><div class="pub-note">This form needs JavaScript. Turn it on in your browser and reload this page.</div></noscript>
+
+    <form id="pubForm" class="panel pub-form" novalidate autocomplete="off" hidden>
+      <div class="pub-row">
+        <label class="field">
+          <span class="field__label">Your name</span>
+          <input class="input" type="text" name="name" id="pubName" maxlength="60" placeholder="First and last name" autocomplete="name" required>
+        </label>
+        <label class="field">
+          <span class="field__label">Your shift</span>
+          <span class="field__control field__control--select"><select name="shift" id="pubShift" required aria-label="Your shift"></select></span>
+        </label>
+      </div>
+
+      <fieldset class="pub-cats" id="pubCats">
+        <legend class="field__label">What did you finish? <small>enter a quantity for one or more</small></legend>
+        <div id="pubCatList" class="pub-cat-list"></div>
+      </fieldset>
+
+      <label class="field">
+        <span class="field__label">Short note <small>optional</small></span>
+        <textarea class="input" name="note" id="pubNote" rows="2" maxlength="240" placeholder="For example: Cleared the jam on Pack Line 2 before cut-off."></textarea>
+      </label>
+
+      <p class="form-error" id="pubError" role="alert" hidden></p>
+      <button type="submit" class="btn btn--gold btn--block pub-submit" id="pubSubmit"><span>Send my win</span></button>
+      <p class="pub-form__foot">This page can only send a new submission. Nobody can read the tracker from here.</p>
+    </form>
+
+    <section class="panel pub-done" id="pubDone" aria-live="polite" hidden>
+      <span class="pub-done__ico" id="pubDoneIco"></span>
+      <h2>Sent to the tracker</h2>
+      <p id="pubDoneMsg"></p>
+      <ul class="pub-done__list" id="pubDoneList"></ul>
+      <div class="pub-done__actions">
+        <button type="button" class="btn btn--gold" id="pubAgain">Send another win</button>
+      </div>
+    </section>
+
+    <footer class="pub-foot">Thrive To Strive 95 · My Tracker · Building 1195</footer>
+  </main>
+  <script src="assets/js/icons.js?v=15"></script>
+  <script src="assets/js/store.js?v=15"></script>
+  <script src="assets/js/config.js?v=4"></script>
+  <script src="assets/js/public-submit.js?v=1"></script>
+  <script>
+    (function () {
+      var el = document.getElementById('pubDoneIco');
+      if (el && typeof icon === 'function') el.innerHTML = icon('checkCircle');
+    })();
+  </script>
+</body>
+</html>

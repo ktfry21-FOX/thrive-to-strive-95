@@ -33,8 +33,9 @@ All app files are committed at the repo root. `.gitignore` keeps local clutter o
 
 - `tts95_state (id text primary key, data jsonb, updated_at timestamptz)` — one row per workspace (`id = 'building-1195'`), seeded with an empty workspace (`{"employees":[],"wins":[],"activity":[]}`).
 - `tts95_snapshots (id bigint identity, label text, data jsonb, created_at timestamptz)` — append-only dated copies.
-- Row Level Security on both tables. Policies apply **only to `authenticated`** and require the JWT email claim to equal `ktfry21@gmail.com`: select/insert/update on state, select/insert on snapshots. No delete policy. Any other signed-in account sees no rows and gets `403` on writes.
-- `anon` and `public` have all privileges revoked. A request with only the publishable key returns `401 permission denied for table tts95_state`.
+- `tts95_submissions (id bigint identity, created_at timestamptz default now(), name text, shift smallint, category_id text, qty integer, note text default '', status text default 'new')` — public QR intake. `anon` has column-level `INSERT` on `name, shift, category_id, qty, note` only (no `SELECT`, `UPDATE`, or `DELETE`, and cannot set `created_at`, `id`, or `status`). RLS insert policy for `anon` checks `status = 'new'`, name 1–60 characters, shift 1–4, category in `ot, ftw, mos, moc, rzc`, qty 1–100000, note ≤ 240 characters. Master-only `SELECT` and `UPDATE` policies (JWT email `ktfry21@gmail.com`) let the tracker read `status = 'new'` rows and set `status = 'imported'`. No delete grant for anyone.
+- Row Level Security on `tts95_state` and `tts95_snapshots`. Policies apply **only to `authenticated`** and require the JWT email claim to equal `ktfry21@gmail.com`: select/insert/update on state, select/insert on snapshots. No delete policy. Any other signed-in account sees no rows and gets `403` on writes.
+- `anon` and `public` have all privileges revoked on state and snapshots. A request with only the publishable key returns `401 permission denied for table tts95_state`, and `GET /rest/v1/tts95_submissions` as `anon` also returns `401`.
 - The master email is stored in three places: the Supabase Auth user, the RLS policies in `supabase/schema.sql`, and `masterEmail` in `assets/js/config.js`. If you ever change the master email, update all three and re-run `schema.sql`.
 
 To re-apply from scratch: open **SQL Editor** in the Supabase dashboard, paste `supabase/schema.sql`, and run it (it is idempotent).
@@ -51,8 +52,10 @@ To re-apply from scratch: open **SQL Editor** in the Supabase dashboard, paste `
 ### How the app talks to Supabase
 
 - Auth REST: `/auth/v1/token?grant_type=password`, `?grant_type=refresh_token`, `/auth/v1/otp` (magic link), `/auth/v1/recover`, `/auth/v1/user` (GET/PUT), `/auth/v1/logout`. The redirect hash (`#access_token=…&type=magiclink|recovery`) is consumed by `cloud-sync.js` and removed from the URL.
-- PostgREST: `GET /rest/v1/tts95_state?id=eq.building-1195&select=data,updated_at&limit=1`, `POST /rest/v1/tts95_state?on_conflict=id` with `Prefer: resolution=merge-duplicates,return=minimal`, `POST /rest/v1/tts95_snapshots`, `GET /rest/v1/tts95_snapshots?select=id,label,created_at&order=created_at.desc&limit=6`.
-- Both calls send `apikey: <publishable key>` and `Authorization: Bearer <user access token>`.
+- PostgREST (master): `GET /rest/v1/tts95_state?id=eq.building-1195&select=data,updated_at&limit=1`, `POST /rest/v1/tts95_state?on_conflict=id` with `Prefer: resolution=merge-duplicates,return=minimal`, `POST /rest/v1/tts95_snapshots`, `GET /rest/v1/tts95_snapshots?select=id,label,created_at&order=created_at.desc&limit=6`, `GET /rest/v1/tts95_submissions?status=eq.new&select=id,created_at,name,shift,category_id,qty,note&order=created_at.asc&limit=200`, `PATCH /rest/v1/tts95_submissions?id=eq.<id>` with `{ "status": "imported" }`.
+- PostgREST (public submit page, `submit.html`): `POST /rest/v1/tts95_submissions` with `apikey: <publishable key>` only and a JSON array of `{ name, shift, category_id, qty, note }` rows (one per chosen category). No `Authorization` header, no read access.
+- Master calls send `apikey: <publishable key>` and `Authorization: Bearer <user access token>`.
+- QR import: `app.js` calls `CloudSync.fetchNewSubmissions()` after sign-in, when the tab becomes visible, when the device comes online, every 60 seconds, and from **Check for new** in Inbox & QR. Each new row becomes a pending win with id `qr-<submission id>` (so it is never imported twice) and is then marked `imported`.
 - Auto-save fires about 700 ms after each `tts:change` (sources other than `cloud-load`). If the session is near expiry, the client refreshes it first; a failed refresh sends the user back to the lock screen.
 - The browser stores only the session (`tts95.session.v1`) and per-tab filter choices (`tts95.filters`, sessionStorage). No tracker data is written locally.
 
@@ -78,8 +81,10 @@ python3 -m http.server 3000
 
 Check these before you push:
 - Lock screen appears; wrong password shows a clear message; **Email me a sign-in link** reports that the link was sent.
-- After sign-in, the roster is empty (0 teammates) and all nine pages render with empty states and no errors.
-- Add a teammate, record a win for each metric (1 flow-to-work = 10 pts, 2 overtime days = 20 pts, 5 work orders = 25 pts, 3 completed maintenance orders = 30 pts, 100 RedZone comments = 100 pts), verify in the Review Queue, then reload the page: the data comes back from Supabase.
+ - After sign-in, the tracker is empty (0 people, 0 wins) and all nine pages render with empty states and no errors.
+- Quick-log chip with an empty tracker opens **Add a Person**. Add yourself, log a win for each category (1 flow-to-work = 10 pts, 2 overtime days = 20 pts, 5 work orders = 25 pts, 3 completed maintenance orders = 30 pts, 100 RedZone comments = 100 pts): manual wins save as approved right away. Reload the page: the data comes back from Supabase.
+- Data Vault → Category Values & Targets: change one value (for example FTW 10 → 25), save, and confirm the saved wins recalculate and the boards update. **Defaults** + save restores 10/10/5/10/1.
+- Open `submit.html` in a private window (or scan the QR code), send two categories in one submission, then in **Inbox & QR** tap **Check for new**: the sender is added (Technician on the submitted shift if new), both pending wins show **via QR**, and Approve counts them. Sending again does not duplicate.
 - DevTools → Application → Local Storage holds only `tts95.session.v1`; old `tts95.v3` (and other legacy `tts95.*`) tracker keys are deleted on start-up.
 - Data Vault: Download backup, Import backup, Cloud snapshot (appears in Recent snapshots), Reload from cloud, Clear all data (roster returns to 0).
 - Change `manifest.webmanifest` icons only if you replace the mascot art.

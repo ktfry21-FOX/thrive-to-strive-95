@@ -1,4 +1,4 @@
-/* Thrive To Strive 95 — Metrics Vault, Review Queue, Team Roster, Hall of Fame */
+/* Thrive To Strive 95 — Metrics Vault, Inbox & QR, People, Hall of Fame */
 
 const METRIC_MINI = { ot: 'OT', ftw: 'FTW', mos: 'WO Sub', moc: 'MO Done', rzc: 'RZ' };
 
@@ -41,8 +41,8 @@ TTS.pages.metrics = function renderMetrics() {
     eyebrow: `METRICS VAULT // FIVE WAYS TO WIN // ${esc(period.label.toUpperCase())}`,
     tone: cat.id === 'moc' ? 'lime' : cat.id === 'rzc' ? 'pink' : 'cyan',
     title: 'Metrics Vault',
-    desc: 'Go deep on any one metric: totals, targets, monthly momentum, top contributors, and the full entry ledger. Every number comes from verified wins in the current filters.',
-    actions: `<a class="btn btn--ghost" href="guide.html#scoring">${icon('bookOpen')}<span>Scoring rules</span></a><button type="button" class="btn btn--gold" data-action="open-win" data-cat="${metricId}">${icon('plus')}<span>Log a Win</span></button>`
+    desc: 'Go deep on any one category: totals, targets, monthly momentum, top contributors, and the full win ledger. Every number comes from approved wins in the current filters. Points use my current category values.',
+    actions: `<a class="btn btn--ghost" href="data.html#values">${icon('sliders')}<span>Adjust values</span></a><button type="button" class="btn btn--gold" data-action="open-win" data-cat="${metricId}">${icon('plus')}<span>Log a Win</span></button>`
   });
 
   const tabs = `<div class="vault-tabs" role="tablist" aria-label="Tracked metrics">
@@ -68,7 +68,7 @@ TTS.pages.metrics = function renderMetrics() {
         <div class="vault-hero__head">
           <span class="vault-ico">${icon(cat.icon)}</span>
           <div class="vault-hero__title"><span class="section-kicker">${esc(period.label)} // TRACKED METRIC</span><h2>${esc(cat.name)}</h2><p>${esc(cat.desc)}</p></div>
-          <span class="rate-pill">${esc(cat.rateLabel)}</span>
+          <span class="rate-pill">${esc(rateLabel(metricId))}</span>
         </div>
         <div class="vault-hero__numbers">
           <div class="vault-total"><strong>${fmtValue(metricId, m.value)}</strong><span>${esc(cat.unit)} verified</span></div>
@@ -91,10 +91,10 @@ TTS.pages.metrics = function renderMetrics() {
       </div>
     </div>
     <div class="vault-stats">
-      <div class="vault-stat"><span class="vault-stat__ico">${icon('checkCircle')}</span><div><small>Verified entries</small><strong>${fmtInt(m.wins)}</strong></div></div>
+      <div class="vault-stat"><span class="vault-stat__ico">${icon('checkCircle')}</span><div><small>Approved wins</small><strong>${fmtInt(m.wins)}</strong></div></div>
       <div class="vault-stat"><span class="vault-stat__ico">${icon('users')}</span><div><small>Contributors</small><strong>${contributors}<em> / ${teamInScope.length}</em></strong></div></div>
       <div class="vault-stat"><span class="vault-stat__ico">${icon('activity')}</span><div><small>Avg per entry</small><strong>${m.wins ? fmtValue(metricId, avg) : '0'} <em>${esc(cat.unit)}</em></strong></div></div>
-      <div class="vault-stat"><span class="vault-stat__ico">${icon('inbox')}</span><div><small>Pending review</small><strong>${pending.length} <em>${pending.length ? '· ' + fmtInt(pendingPts) + ' pts' : 'all clear'}</em></strong></div></div>
+      <div class="vault-stat"><span class="vault-stat__ico">${icon('inbox')}</span><div><small>In my inbox</small><strong>${pending.length} <em>${pending.length ? '· ' + fmtInt(pendingPts) + ' pts' : 'all clear'}</em></strong></div></div>
     </div>
   </section>`;
 
@@ -114,9 +114,9 @@ TTS.pages.metrics = function renderMetrics() {
     </button>`).join('');
 
   const contributorsPanel = `<section class="panel contributors-panel">
-    ${sectionHead('TOP CONTRIBUTORS', esc(cat.short) + ' Leaders', `<span class="head-hint">${leaders.length} teammate${leaders.length === 1 ? '' : 's'}</span>`)}
-    <p class="chart-meta">Ranked by verified ${esc(cat.name)} (${esc(cat.unit)}) in ${esc(period.label)}.</p>
-    <div class="contrib-list">${contribRows || emptyState(cat.icon, 'No verified wins yet', 'No teammate has a verified ' + esc(cat.short) + ' win in this view yet.', `<button type="button" class="btn btn--gold btn--sm" data-action="open-win" data-cat="${metricId}">${icon('plus')}<span>Log ${esc(cat.short)}</span></button>`)}</div>
+    ${sectionHead('TOP CONTRIBUTORS', esc(cat.short) + ' Leaders', `<span class="head-hint">${leaders.length} ${leaders.length === 1 ? 'person' : 'people'}</span>`)}
+    <p class="chart-meta">Ranked by approved ${esc(cat.name)} (${esc(cat.unit)}) in ${esc(period.label)}.</p>
+    <div class="contrib-list">${contribRows || emptyState(cat.icon, 'No approved wins yet', 'No one has an approved ' + esc(cat.short) + ' win in this view yet.', `<button type="button" class="btn btn--gold btn--sm" data-action="open-win" data-cat="${metricId}">${icon('plus')}<span>Log ${esc(cat.short)}</span></button>`)}</div>
     ${leaders.length > 6 ? `<div class="panel-foot-link"><a class="text-link" href="leaderboard.html">See all on the leaderboard${icon('arrowRight')}</a></div>` : ''}
   </section>`;
 
@@ -143,7 +143,7 @@ TTS.pages.metrics = function renderMetrics() {
   const page = App.local.metricPage;
   const fromIdx = (page - 1) * PAGE;
   const slice = filtered.slice(fromIdx, fromIdx + PAGE);
-  const tabDefs = [{ v: 'all', l: 'All entries' }, { v: 'approved', l: 'Verified' }, { v: 'pending', l: 'Pending' }, { v: 'rejected', l: 'Returned' }];
+  const tabDefs = [{ v: 'all', l: 'All entries' }, { v: 'approved', l: 'Approved' }, { v: 'pending', l: 'Pending' }, { v: 'rejected', l: 'Returned' }];
   const statusTabs = `<div class="seg-tabs" role="tablist" aria-label="Filter ledger by status">
     ${tabDefs.map(t => `<button type="button" role="tab" aria-selected="${status === t.v}" class="seg-tab${status === t.v ? ' is-active' : ''}" data-action="metric-status" data-value="${t.v}">${t.l}<span>${counts[t.v]}</span></button>`).join('')}
   </div>`;
@@ -154,26 +154,26 @@ TTS.pages.metrics = function renderMetrics() {
     return `<tr>
       <td class="td-date"><strong>${fmtShort(w.date)}</strong><small>${w.date.slice(0, 4)}</small></td>
       <td><button type="button" class="person-cell person-cell--sm" data-action="open-profile" data-id="${esc(e.id)}">${avatar(e, 'xs')}<span class="person-cell__txt"><strong>${esc(e.name)}</strong><small>Shift ${e.shift} · ${esc(e.role)}</small></span></button></td>
-      <td class="td-note"><p>${esc(w.note || 'No note added.')}</p><small class="ref">${esc(w.id)}</small></td>
+      <td class="td-note"><p>${esc(w.note || 'No note added.')}</p><small class="ref">${esc(w.id)}${w.source === 'qr' ? ' · via QR' : ''}</small></td>
       <td class="num td-qty"><strong>${fmtValue(metricId, w.value)}</strong> <small>${esc(cat.unit)}</small></td>
       <td class="num td-points"><strong>+${fmtInt(w.points)}</strong></td>
       <td>${statusChip(w.status, true)}</td>
       <td class="td-actions">${w.status === 'pending'
-        ? `<div class="row-actions"><button type="button" class="mini-btn mini-btn--approve" data-action="approve-win" data-id="${esc(w.id)}" aria-label="Verify win" title="Verify">${icon('check')}</button><button type="button" class="mini-btn mini-btn--reject" data-action="reject-win" data-id="${esc(w.id)}" aria-label="Return win" title="Return">${icon('x')}</button></div>`
+        ? `<div class="row-actions"><button type="button" class="mini-btn mini-btn--approve" data-action="approve-win" data-id="${esc(w.id)}" aria-label="Approve win" title="Approve">${icon('check')}</button><button type="button" class="mini-btn mini-btn--reject" data-action="reject-win" data-id="${esc(w.id)}" aria-label="Return win" title="Return">${icon('x')}</button></div>`
         : `<button type="button" class="row-arrow" data-action="open-profile" data-id="${esc(e.id)}" aria-label="Open ${esc(e.name)} profile">${icon('chevronRight')}</button>`}</td>
     </tr>`;
-  }).join('') : `<tr><td colspan="7">${emptyState(q ? 'search' : 'inbox', q ? 'No entries match that search' : 'No entries with this status', q ? 'Try a teammate name, note keyword, or win ID.' : 'Switch the status tab or log a new ' + esc(cat.short) + ' win for this view.', q ? `<button type="button" class="btn btn--ghost btn--sm" data-action="clear-metric-search">Clear search</button>` : `<button type="button" class="btn btn--gold btn--sm" data-action="open-win" data-cat="${metricId}">${icon('plus')}<span>Log ${esc(cat.short)}</span></button>`)}</td></tr>`;
+  }).join('') : `<tr><td colspan="7">${emptyState(q ? 'search' : 'inbox', q ? 'No entries match that search' : 'No entries with this status', q ? 'Try a person name, note keyword, or win ID.' : 'Switch the status tab or log a new ' + esc(cat.short) + ' win for this view.', q ? `<button type="button" class="btn btn--ghost btn--sm" data-action="clear-metric-search">Clear search</button>` : `<button type="button" class="btn btn--gold btn--sm" data-action="open-win" data-cat="${metricId}">${icon('plus')}<span>Log ${esc(cat.short)}</span></button>`)}</td></tr>`;
 
   const ledger = `<section class="panel ledger-panel">
-    ${sectionHead('ENTRY LEDGER', esc(cat.short) + ' Win Ledger', `<span class="head-hint">${icon('shield')}Verified wins drive every total</span><button type="button" class="btn btn--gold btn--sm" data-action="open-win" data-cat="${metricId}">${icon('plus')}<span>Log ${esc(cat.short)}</span></button>`)}
-    <p class="chart-meta">Every submitted entry for this metric inside the current period, shift, and designation filters. Search by teammate, note, or win ID.</p>
+    ${sectionHead('ENTRY LEDGER', esc(cat.short) + ' Win Ledger', `<span class="head-hint">${icon('shield')}Approved wins drive every total</span><button type="button" class="btn btn--gold btn--sm" data-action="open-win" data-cat="${metricId}">${icon('plus')}<span>Log ${esc(cat.short)}</span></button>`)}
+    <p class="chart-meta">Every entry for this category inside the current period, shift, and designation filters. Search by person, note, or win ID.</p>
     <div class="ledger-tools">
       ${statusTabs}
-      <div class="search-box">${icon('search')}<input type="search" data-search="metricSearch" value="${esc(App.local.metricSearch)}" placeholder="Search teammate, note, or win ID…" aria-label="Search ledger" autocomplete="off"></div>
+      <div class="search-box">${icon('search')}<input type="search" data-search="metricSearch" value="${esc(App.local.metricSearch)}" placeholder="Search person, note, or win ID…" aria-label="Search ledger" autocomplete="off"></div>
     </div>
     <div class="table-scroll">
       <table class="data-table ledger-table">
-        <thead><tr><th>Date</th><th>Teammate</th><th>Win note</th><th class="num">Quantity</th><th class="num">Points</th><th>Status</th><th></th></tr></thead>
+        <thead><tr><th>Date</th><th>Person</th><th>Win note</th><th class="num">Quantity</th><th class="num">Points</th><th>Status</th><th></th></tr></thead>
         <tbody>${ledgerRows}</tbody>
       </table>
     </div>
@@ -182,7 +182,7 @@ TTS.pages.metrics = function renderMetrics() {
 
   return `<div class="page">
     ${hero}
-    ${filterBar(['period', 'shift', 'role'], `${fmtInt(approved.length)} verified ${esc(cat.short)} win${approved.length === 1 ? '' : 's'} · ${fmtInt(m.points)} pts in view`)}
+    ${filterBar(['period', 'shift', 'role'], `${fmtInt(approved.length)} approved ${esc(cat.short)} win${approved.length === 1 ? '' : 's'} · ${fmtInt(m.points)} pts in view`)}
     ${tabs}
     ${vaultHero}
     <div class="grid grid--12">
@@ -190,12 +190,12 @@ TTS.pages.metrics = function renderMetrics() {
       <div class="col-4">${contributorsPanel}</div>
     </div>
     ${ledger}
-    <footer class="page-foot">      <span>${brandMark(22)} Thrive To Strive 95 · Metrics Vault</span><span>${esc(cat.name)} · ${esc(cat.rateLabel)} · ${esc(cat.desc)}</span></footer>
+    <footer class="page-foot">      <span>${brandMark(22)} Thrive To Strive 95 · Metrics Vault</span><span>${esc(cat.name)} · ${esc(rateLabel(metricId))} · ${esc(cat.desc)}</span></footer>
   </div>`;
 };
 
 /* ============================================================
-   REVIEW QUEUE
+   INBOX & QR (review submissions, approve or return)
    ============================================================ */
 TTS.pages.review = function renderReview() {
   const scope = getScope();
@@ -209,21 +209,21 @@ TTS.pages.review = function renderReview() {
   const approvalRate = (approved.length + rejected.length) > 0 ? pct(approved.length, approved.length + rejected.length) : null;
 
   const hero = pageHero({
-    eyebrow: `VERIFICATION BAY // EVERY WIN GETS A FAIR CALL // ${esc(period.label.toUpperCase())}`,
+    eyebrow: `INBOX & QR // MY CALL ON EVERY WIN // ${esc(period.label.toUpperCase())}`,
     tone: 'pink',
-    title: 'Review Queue',
-    desc: 'New wins wait here until a reviewer verifies or returns them. Verified wins count on the boards. Returned wins stay in the history for a clean resubmission.',
-    actions: `<a class="btn btn--ghost" href="guide.html#verification">${icon('bookOpen')}<span>Verification rules</span></a><button type="button" class="btn btn--gold" data-action="open-win">${icon('plus')}<span>Record a Win</span></button>`
+    title: 'Inbox & QR',
+    desc: 'Wins sent in through the QR code wait here for my call. Approve a win to count it on every board, or return it when the details are thin. Share the QR code below so people can send their wins in from the floor.',
+    actions: `<a class="btn btn--ghost" href="guide.html#qr">${icon('bookOpen')}<span>QR how-to</span></a><button type="button" class="btn btn--ghost" data-action="print-qr">${icon('save')}<span>Print QR</span></button><button type="button" class="btn btn--gold" data-action="open-win">${icon('plus')}<span>Log a Win</span></button>`
   });
 
-  const stats = `<section class="review-stats">
+  const stats = `<section class="review-stats" id="inbox">
     <article class="panel review-stat review-stat--pending" style="--c:#ff7a2f;--c-rgb:255,122,47">
       <span class="review-stat__ico">${icon('inbox')}</span>
-      <div><span class="section-kicker">PENDING REVIEW</span><strong>${pending.length}</strong><small>${pending.length ? fmtInt(pendingPts) + ' pts waiting for a call' : 'Queue is clear'}</small></div>
+      <div><span class="section-kicker">AWAITING MY CALL</span><strong>${pending.length}</strong><small>${pending.length ? fmtInt(pendingPts) + ' pts waiting for my call' : 'Inbox is clear'}</small></div>
     </article>
     <article class="panel review-stat" style="--c:#dbe7f5;--c-rgb:219,231,245">
       <span class="review-stat__ico">${icon('checkCircle')}</span>
-      <div><span class="section-kicker">VERIFIED</span><strong>${approved.length}</strong><small>${fmtInt(sum(approved, w => w.points))} pts on the boards</small></div>
+      <div><span class="section-kicker">APPROVED · COUNTED</span><strong>${approved.length}</strong><small>${fmtInt(sum(approved, w => w.points))} pts on my boards</small></div>
     </article>
     <article class="panel review-stat" style="--c:#ff9f43;--c-rgb:255,159,67">
       <span class="review-stat__ico">${icon('rotateCcw')}</span>
@@ -231,13 +231,13 @@ TTS.pages.review = function renderReview() {
     </article>
     <article class="panel review-stat" style="--c:#22e4ff;--c-rgb:34,228,255">
       <span class="review-stat__ico">${icon('shield')}</span>
-      <div><span class="section-kicker">APPROVAL RATE</span><strong>${approvalRate === null ? '—' : approvalRate + '%'}</strong><small>${approved.length} of ${approved.length + rejected.length} reviewed wins verified</small></div>
+      <div><span class="section-kicker">APPROVAL RATE</span><strong>${approvalRate === null ? '—' : approvalRate + '%'}</strong><small>${approved.length} of ${approved.length + rejected.length} decided wins approved</small></div>
     </article>
   </section>`;
 
   const tabsDef = [
-    { v: 'pending', l: 'Pending', n: pending.length },
-    { v: 'approved', l: 'Verified', n: approved.length },
+    { v: 'pending', l: 'To approve', n: pending.length },
+    { v: 'approved', l: 'Approved', n: approved.length },
     { v: 'rejected', l: 'Returned', n: rejected.length },
     { v: 'all', l: 'All entries', n: allEntries.length }
   ];
@@ -251,7 +251,7 @@ TTS.pages.review = function renderReview() {
     if (!q) return true;
     const e = emps[w.employeeId];
     const c = CATEGORIES[w.categoryId];
-    const hay = `${e ? e.name + ' ' + e.role + ' shift ' + e.shift : ''} ${w.note} ${w.id} ${c ? c.name + ' ' + c.short : ''} ${w.status} ${w.date}`.toLowerCase();
+    const hay = `${e ? e.name + ' ' + e.role + ' shift ' + e.shift : ''} ${w.note} ${w.id} ${c ? c.name + ' ' + c.short : ''} ${w.status} ${w.source === 'qr' ? 'qr' : ''} ${w.date}`.toLowerCase();
     return hay.includes(q);
   });
   const isPendingTab = tab === 'pending';
@@ -273,17 +273,17 @@ TTS.pages.review = function renderReview() {
   const pagePendingIds = isPendingTab ? pageSlice.filter(w => w.status === 'pending').map(w => w.id) : [];
   const allPageSelected = pagePendingIds.length > 0 && pagePendingIds.every(id => selected.has(id));
 
-  const queueTabs = `<div class="seg-tabs seg-tabs--queue" role="tablist" aria-label="Review status">
+  const queueTabs = `<div class="seg-tabs seg-tabs--queue" role="tablist" aria-label="Inbox status">
     ${tabsDef.map(t => `<button type="button" role="tab" aria-selected="${tab === t.v}" class="seg-tab${tab === t.v ? ' is-active' : ''}" data-action="queue-tab" data-tab="${t.v}">${t.l}<span>${t.n}</span></button>`).join('')}
   </div>`;
 
   const bulkBar = `<div class="bulk-bar${selected.size ? ' is-active' : ''}">
     <div class="bulk-bar__left">
       ${isPendingTab ? `<button type="button" class="btn btn--soft btn--xs" data-action="queue-select-page">${icon(allPageSelected ? 'x' : 'check')}<span>${allPageSelected ? 'Clear page' : 'Select page'}</span></button>` : ''}
-      <span>${selected.size ? `<strong>${selected.size}</strong> pending win${selected.size === 1 ? '' : 's'} selected` : isPendingTab ? 'Tick wins to verify or return several at once.' : 'Switch to Pending to verify or return wins.'}</span>
+      <span>${selected.size ? `<strong>${selected.size}</strong> win${selected.size === 1 ? '' : 's'} selected` : isPendingTab ? 'Tick wins to approve or return several at once.' : 'Switch to To approve to act on wins.'}</span>
     </div>
     ${selected.size ? `<div class="bulk-bar__actions">
-      <button type="button" class="btn btn--approve btn--sm" data-action="queue-bulk-approve">${icon('check')}<span>Verify selected</span></button>
+      <button type="button" class="btn btn--approve btn--sm" data-action="queue-bulk-approve">${icon('check')}<span>Approve selected</span></button>
       <button type="button" class="btn btn--reject btn--sm" data-action="queue-bulk-reject">${icon('x')}<span>Return selected</span></button>
       <button type="button" class="btn btn--ghost btn--sm" data-action="queue-clear-selected" aria-label="Clear selection">${icon('x')}</button>
     </div>` : ''}
@@ -311,6 +311,7 @@ TTS.pages.review = function renderReview() {
         <p class="review-item__note">${esc(w.note || 'No note added.')}</p>
         <div class="review-item__meta">
           <span>${icon('calendar')}${fmtDate(w.date)}</span>
+          ${w.source === 'qr' ? `<span class="qr-tag">${icon('inbox')}via QR</span>` : ''}
           <span class="ref">${esc(w.id)}</span>
           ${w.status !== 'pending' && w.reviewedAt ? `<span>${icon(w.status === 'approved' ? 'checkCircle' : 'rotateCcw')}${STATUS_META[w.status].label} ${fmtShort(w.reviewedAt)}</span>` : ''}
         </div>
@@ -319,7 +320,7 @@ TTS.pages.review = function renderReview() {
         <span class="review-pts">+${fmtInt(w.points)}<small>pts</small></span>
         ${w.status === 'pending'
           ? `<div class="review-actions">
-              <button type="button" class="btn btn--approve btn--sm" data-action="approve-win" data-id="${esc(w.id)}">${icon('check')}<span>Verify</span></button>
+              <button type="button" class="btn btn--approve btn--sm" data-action="approve-win" data-id="${esc(w.id)}">${icon('check')}<span>Approve</span></button>
               <button type="button" class="btn btn--reject btn--sm" data-action="reject-win" data-id="${esc(w.id)}">${icon('x')}<span>Return</span></button>
             </div>`
           : `<div class="review-result">${statusChip(w.status)}<button type="button" class="row-arrow" data-action="open-profile" data-id="${esc(e.id)}" aria-label="Open ${esc(e.name)} profile">${icon('chevronRight')}</button></div>`}
@@ -329,17 +330,17 @@ TTS.pages.review = function renderReview() {
 
   let emptyHTML;
   if (!pageSlice.length) {
-    if (q) emptyHTML = emptyState('search', 'No entries match that search', 'Try a teammate name, note keyword, metric, or win ID.', `<button type="button" class="btn btn--ghost btn--sm" data-action="clear-queue-search">Clear search</button>`);
-    else if (tab === 'pending') emptyHTML = emptyState('checkCircle', 'Queue clear', `No pending wins in this view${catFilter ? ' for ' + esc(catFilter.name) : ''}. Every entry has a decision.`, `<button type="button" class="btn btn--gold btn--sm" data-action="open-win">${icon('plus')}<span>Record a Win</span></button>`);
-    else if (tab === 'approved') emptyHTML = emptyState('inbox', 'No verified wins here yet', 'Switch tabs or widen the filters to see reviewed wins.');
+    if (q) emptyHTML = emptyState('search', 'No entries match that search', 'Try a person name, note keyword, category, or win ID.', `<button type="button" class="btn btn--ghost btn--sm" data-action="clear-queue-search">Clear search</button>`);
+    else if (tab === 'pending') emptyHTML = emptyState('checkCircle', 'Inbox clear', `No wins waiting for my call${catFilter ? ' for ' + esc(catFilter.name) : ''}. Share the QR code so people can send wins in, or log a win myself.`, `<button type="button" class="btn btn--gold btn--sm" data-action="open-win">${icon('plus')}<span>Log a Win</span></button>`);
+    else if (tab === 'approved') emptyHTML = emptyState('inbox', 'No approved wins here yet', 'Switch tabs or widen the filters to see wins I have approved.');
     else if (tab === 'rejected') emptyHTML = emptyState('rotateCcw', 'No returned wins', 'Nothing has been sent back in this view.');
-    else emptyHTML = emptyState('inbox', 'No entries in this view', 'Change the filter deck or record a new win.');
+    else emptyHTML = emptyState('inbox', 'No entries in this view', 'Change the filter deck or log a new win.');
   }
 
   const queuePanel = `<section class="panel queue-panel">
     <div class="queue-tools">
       ${queueTabs}
-      <div class="search-box">${icon('search')}<input type="search" data-search="queueSearch" value="${esc(App.local.queueSearch)}" placeholder="Search teammate, note, metric, or win ID…" aria-label="Search review queue" autocomplete="off"></div>
+      <div class="search-box">${icon('search')}<input type="search" data-search="queueSearch" value="${esc(App.local.queueSearch)}" placeholder="Search person, note, category, or win ID…" aria-label="Search inbox" autocomplete="off"></div>
     </div>
     ${isPendingTab ? bulkBar : ''}
     <div class="review-list">${itemRows || emptyHTML}</div>
@@ -348,10 +349,11 @@ TTS.pages.review = function renderReview() {
 
   return `<div class="page">
     ${hero}
-    ${filterBar(['period', 'category', 'shift', 'role'], `${fmtInt(allEntries.length)} entr${allEntries.length === 1 ? 'y' : 'ies'} in view · ${pending.length} awaiting a call`)}
+    ${filterBar(['period', 'category', 'shift', 'role'], `${fmtInt(allEntries.length)} entr${allEntries.length === 1 ? 'y' : 'ies'} in view · ${pending.length} awaiting my call`)}
+    ${qrCardHTML()}
     ${stats}
     ${queuePanel}
-    <footer class="page-foot"><span>${brandMark(22)} Thrive To Strive 95 · Verification Bay</span><span>Approved and returned actions can be undone from the toast.</span></footer>
+    <footer class="page-foot"><span>${brandMark(22)} Thrive To Strive 95 · Inbox &amp; QR</span><span>Approved and returned actions can be undone from the toast.</span></footer>
   </div>`;
 };
 
@@ -377,13 +379,13 @@ TTS.pages.roster = function renderRoster() {
   });
 
   const hero = pageHero({
-    eyebrow: 'THE CREW // BUILDING 1195',
+    eyebrow: 'PEOPLE // BUILDING 1195',
     tone: 'lime',
-    title: 'Team Roster',
+    title: 'People',
     desc: allEmployees.length
-      ? `Every teammate on Building 1195, organized by shift and designation. <strong>${allEmployees.length} people</strong> across <strong>4 shifts</strong> and <strong>4 designations</strong> are chasing one standard.`
-      : 'Building 1195 starts with an empty roster. Add your teammates to Shift 1–4 and pick a designation: Technician, Tech Specialist, Team Lead, or Designate.',
-    actions: `<a class="btn btn--ghost" href="leaderboard.html">${icon('trophy')}<span>View leaderboard</span></a><button type="button" class="btn btn--gold" data-action="open-add-employee">${icon('userPlus')}<span>Add Teammate</span></button>`
+      ? `Everyone I track at Building 1195, organized by shift and designation. <strong>${allEmployees.length} ${allEmployees.length === 1 ? 'person' : 'people'}</strong> across <strong>4 shifts</strong> and <strong>4 designations</strong>.`
+      : 'No one is on my tracker yet. Add yourself first, then add anyone whose wins I record. Pick Shift 1–4 and a designation: Technician, Tech Specialist, Team Lead, or Designate.',
+    actions: `<a class="btn btn--ghost" href="leaderboard.html">${icon('trophy')}<span>View leaderboard</span></a><button type="button" class="btn btn--gold" data-action="open-add-employee">${icon('userPlus')}<span>Add Person</span></button>`
   });
 
   const shiftCounts = { 1: 0, 2: 0, 3: 0, 4: 0 };
@@ -393,8 +395,8 @@ TTS.pages.roster = function renderRoster() {
 
   const controls = `<section class="panel roster-controls">
     <div class="roster-search-row">
-      <div class="search-box search-box--wide">${icon('search')}<input type="search" data-search="rosterSearch" value="${esc(App.local.rosterSearch)}" placeholder="Search teammates by name, designation, or shift…" aria-label="Search roster" autocomplete="off"></div>
-      <div class="roster-result-count">Showing <strong>${filtered.length}</strong> of <strong>${allEmployees.length}</strong> teammates</div>
+      <div class="search-box search-box--wide">${icon('search')}<input type="search" data-search="rosterSearch" value="${esc(App.local.rosterSearch)}" placeholder="Search people by name, designation, or shift…" aria-label="Search people" autocomplete="off"></div>
+      <div class="roster-result-count">Showing <strong>${filtered.length}</strong> of <strong>${allEmployees.length}</strong> ${allEmployees.length === 1 ? 'person' : 'people'}</div>
     </div>
     <div class="roster-filter-row">
       <div class="filter-pills" role="group" aria-label="Filter by shift">
@@ -419,8 +421,8 @@ TTS.pages.roster = function renderRoster() {
       </span>
       <span class="crew-card__stats">
         <span><small>Strive Points</small><b>${fmtInt(r.points)}</b></span>
-        <span><small>Verified Wins</small><b>${r.wins}</b></span>
-        <span><small>Top Metric</small><b>${r.wins ? esc(METRIC_MINI[CATEGORY_ORDER.slice().sort((a, b) => r.metrics[b].points - r.metrics[a].points)[0]]) : '—'}</b></span>
+        <span><small>Approved Wins</small><b>${r.wins}</b></span>
+        <span><small>Top Category</small><b>${r.wins ? esc(METRIC_MINI[CATEGORY_ORDER.slice().sort((a, b) => r.metrics[b].points - r.metrics[a].points)[0]]) : '—'}</b></span>
       </span>
       <span class="crew-card__metrics">
         ${CATEGORY_ORDER.map(id => { const c = CATEGORIES[id]; return `<span class="crew-metric" style="--c:${c.color};--c-rgb:${c.rgb}"><i>${icon(c.icon)}</i><small>${METRIC_MINI[id]}</small><b>${fmtValue(id, r.metrics[id].value)}</b></span>`; }).join('')}
@@ -430,10 +432,10 @@ TTS.pages.roster = function renderRoster() {
   }).join('');
 
   const grid = filtered.length
-    ? `<section class="crew-grid" aria-label="Teammates">${cards}</section>`
+    ? `<section class="crew-grid" aria-label="People">${cards}</section>`
     : allEmployees.length
-      ? `<section class="panel">${emptyState('search', 'No teammates match those filters', 'Try a different name, shift, or designation.', `<button type="button" class="btn btn--ghost btn--sm" data-action="roster-clear-filters">${icon('rotateCcw')}<span>Clear roster filters</span></button>`)}</section>`
-      : `<section class="panel">${emptyState('users', 'No names on the roster yet', 'The roster is fresh and empty. Add your first teammate to start building the 2026 season.', `<button type="button" class="btn btn--gold btn--sm" data-action="open-add-employee">${icon('userPlus')}<span>Add first teammate</span></button>`)}</section>`;
+      ? `<section class="panel">${emptyState('search', 'No people match those filters', 'Try a different name, shift, or designation.', `<button type="button" class="btn btn--ghost btn--sm" data-action="roster-clear-filters">${icon('rotateCcw')}<span>Clear filters</span></button>`)}</section>`
+      : `<section class="panel">${emptyState('users', 'No one on my tracker yet', 'Add yourself first, then add anyone whose wins I record, to start the 2026 season.', `<button type="button" class="btn btn--gold btn--sm" data-action="open-add-employee">${icon('userPlus')}<span>Add first person</span></button>`)}</section>`;
 
   const legend = `<div class="role-legend">
     ${ROLE_ORDER.map(r => { const rm = ROLES[r]; return `<div class="role-legend__item" style="--c:${rm.color};--c-rgb:${rm.rgb}"><span class="role-legend__ico">${icon(rm.icon)}</span><div><strong>${esc(r)}</strong><span>${esc(rm.desc)}</span></div></div>`; }).join('')}
@@ -442,8 +444,8 @@ TTS.pages.roster = function renderRoster() {
   return `<div class="page">
     ${hero}
     <div class="roster-summary">
-      <div><span>Teammates</span><strong>${allEmployees.length}</strong></div>
-      <div><span>Verified wins</span><strong>${fmtInt(headline.wins)}</strong></div>
+      <div><span>People</span><strong>${allEmployees.length}</strong></div>
+      <div><span>Approved wins</span><strong>${fmtInt(headline.wins)}</strong></div>
       <div><span>Strive Points</span><strong>${fmtInt(headline.points)}</strong></div>
       <div><span>Shifts</span><strong>4</strong></div>
       <div><span>Designations</span><strong>4</strong></div>
@@ -451,7 +453,7 @@ TTS.pages.roster = function renderRoster() {
     ${controls}
     ${grid}
     ${legend}
-    <footer class="page-foot"><span>${brandMark(22)} Thrive To Strive 95 · Team Roster</span><span>Open any teammate to edit their profile or review their wins.</span></footer>
+    <footer class="page-foot"><span>${brandMark(22)} Thrive To Strive 95 · People</span><span>Open any person to edit their details or review their wins.</span></footer>
   </div>`;
 };
 
@@ -504,7 +506,7 @@ TTS.pages.awards = function renderAwards() {
       </div>
       <div class="honor-champion__actions">
         <button type="button" class="btn btn--gold" data-action="open-profile" data-id="${esc(e.id)}">${icon('eye')}<span>View champion profile</span></button>
-        <span class="honor-champion__meta">${icon('checkCircle')} Built from ${fmtInt(approved.length)} verified wins · ${activePeople} teammates scored</span>
+        <span class="honor-champion__meta">${icon('checkCircle')} Built from ${fmtInt(approved.length)} approved wins · ${activePeople} ${activePeople === 1 ? 'person' : 'people'} scored</span>
       </div>
     </section>`;
   } else {
