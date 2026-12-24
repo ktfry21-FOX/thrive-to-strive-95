@@ -47,7 +47,7 @@ function chartCardHTML(cfg) {
 /* ============================================================
    MY TRACKER (HOME)
    ============================================================ */
-const CHAMP_METRIC_SHORT = { ot: 'OT Days', ftw: 'FTW', mos: 'WO Sub', moc: 'MO Done', rzc: 'RZ' };
+const CHAMP_METRIC_SHORT = { ot: 'OT Hours', ftw: 'FTW', mos: 'WO Sub', moc: 'MO Done', rzc: 'RZ' };
 TTS.pages.command = function renderCommand() {
   const scope = getScope();
   const period = PERIODS[scope.period];
@@ -78,7 +78,7 @@ TTS.pages.command = function renderCommand() {
         <span class="hero-chip">EST. 1995</span>
       </div>
       <h1 class="hero__title">Track every win.<br><span class="gold-text">Strive for my score.</span></h1>
-      <p class="hero__desc">This is my tracker for Building 1195. I log wins here, and anyone on the floor can send theirs in with the QR code. Every win I approve adds Strive Points using my category values: overtime days, flow-to-work, work orders submitted, maintenance orders completed, and RedZone comments. I can view the full season or track any single month.</p>
+      <p class="hero__desc">This is my tracker for Building 1195. I log wins here, and anyone on the floor can send theirs in with the QR code. Every win I approve adds Strive Points using my category values: overtime hours, flow-to-work, work orders submitted, maintenance orders completed, and RedZone comments. I can view the full season or track any single month.</p>
       <div class="hero__actions">
         <button type="button" class="btn btn--gold" data-action="open-win">${icon('bolt')}<span>Log a Win</span></button>
         <a class="btn btn--ghost" href="review.html#qr">${icon('inbox')}<span>QR &amp; Inbox</span></a>

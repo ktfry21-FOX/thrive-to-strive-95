@@ -9,10 +9,10 @@ const TODAY_ISO = localISODate();
 const CATEGORY_ORDER = ['ot', 'ftw', 'mos', 'moc', 'rzc'];
 const CATEGORIES = {
   ot: {
-    id: 'ot', name: 'Overtime Days', short: 'OT Days', unit: 'days', unitOne: 'day', unitShort: 'd',
-    step: 1, decimals: 0, defaultQty: 1,
+    id: 'ot', name: 'Overtime Hours', short: 'OT Hours', unit: 'hours', unitOne: 'hour', unitShort: 'hrs',
+    step: 0.01, decimals: 2, defaultQty: 1,
     color: '#22e4ff', rgb: '34,228,255', icon: 'clock', weight: 18,
-    desc: 'Every day of overtime worked to protect the shift, cover gaps, and finish the job.'
+    desc: 'Every overtime hour worked to protect the shift, cover gaps, and finish the job.'
   },
   ftw: {
     id: 'ftw', name: 'Flow-to-Work', short: 'FTW', unit: 'flows', unitOne: 'flow', unitShort: 'flows',
@@ -179,13 +179,13 @@ function currentMonthPeriodId() {
 /* Annual targets (in each metric's own unit) and points per unit.
    Both are editable in Data Vault → Category Values & Targets. */
 const DEFAULT_TARGETS = { ot: 880, ftw: 1200, mos: 2350, moc: 1300, rzc: 10200 };
-const DEFAULT_RATES = { ot: 10, ftw: 10, mos: 5, moc: 10, rzc: 1 };
+const DEFAULT_RATES = { ot: 2, ftw: 10, mos: 5, moc: 10, rzc: 1 };
 
 /* ---------- small utilities ---------- */
 function clamp(n, min, max) { return Math.min(max, Math.max(min, n)); }
 function sum(arr, pick) { return arr.reduce((a, x) => a + (pick ? pick(x) : x), 0); }
 
-/* Points per unit come from Store.state.settings.rates (defaults: overtime day 10 ·
+/* Points per unit come from Store.state.settings.rates (defaults: overtime hour 2 ·
    flow-to-work 10 · work order submitted 5 · maintenance order completed 10 · RedZone comment 1). */
 function getRate(categoryId) {
   if (!CATEGORIES[categoryId]) return 0;

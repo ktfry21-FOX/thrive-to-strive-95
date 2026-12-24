@@ -1203,7 +1203,7 @@ function printQrPoster() {
       <li><b>STEP 2</b>Enter your name and shift.</li>
       <li><b>STEP 3</b>Pick what you finished and send it.</li>
     </ol>
-    <div class="cats">Overtime Days · Flow-to-Work · Work Orders Submitted · Maintenance Orders Completed · RedZone Comments</div>
+    <div class="cats">Overtime Hours · Flow-to-Work · Work Orders Submitted · Maintenance Orders Completed · RedZone Comments</div>
     <div class="url">${esc(QR_TARGET)}</div>
     <div class="foot">My tracker · ${esc(seasonRangeLabel())}</div>
   </div></body></html>`);

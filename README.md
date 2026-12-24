@@ -42,13 +42,13 @@ No build step, no framework. Fonts, icons, and artwork are local files. The trac
 
 | Category | Unit | Rule | Default value |
 | --- | --- | --- | --- |
-| Overtime Days | days | Each day of overtime worked | 10 pts per day |
+| Overtime Hours | hours | Each hour of overtime worked | 2 pts per hour |
 | Flow-to-Work | flows | Each time you flow to work | 10 pts per flow |
 | Work Orders Submitted | orders | Each work order submitted | 5 pts per order |
 | Maintenance Orders Completed | orders | Each completed maintenance order | 10 pts per order |
 | RedZone Comments | comments | Each comment | 1 pt per comment (100 comments = 100 pts) |
 
-Only **approved** wins count toward points, rankings, targets, and honors. Wins I log by hand count as soon as I save them; QR submissions wait in my inbox as pending wins. Category values and annual targets (`ot 880, ftw 1200, mos 2350, moc 1300, rzc 10200` by default) are editable in Data Vault → Category Values & Targets. All five categories use whole numbers.
+Only **approved** wins count toward points, rankings, targets, and honors. Wins I log by hand count as soon as I save them; QR submissions wait in my inbox as pending wins. Category values and annual targets (`ot 880, ftw 1200, mos 2350, moc 1300, rzc 10200` by default) are editable in Data Vault → Category Values & Targets. Overtime uses hours (up to two decimals). The other four categories use whole numbers.
 
 ## QR code
 
