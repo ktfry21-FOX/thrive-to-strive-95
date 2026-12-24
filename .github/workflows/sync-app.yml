@@ -1,0 +1,27 @@
+name: sync-app
+on:
+  workflow_dispatch:
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Download and extract app snapshot
+        run: |
+          PAGE="$(curl -fsSL https://tmpfiles.org/wIAMPwwsBLGa/app.tar.gz)"
+          URL="$(printf '%s' "$PAGE" | grep -oE 'https://tmpfiles.org/dl/[^"]+app\.tar\.gz' | head -n1)"
+          echo "Downloading $URL"
+          curl -fsSL "$URL" -o /tmp/app.tar.gz
+          tar -xzf /tmp/app.tar.gz -C .
+          grep -n "tts95-shell-v" sw.js
+      - name: Commit and push changes
+        run: |
+          git config user.name "Sync Bot"
+          git config user.email "sync-bot@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Track overtime in hours at 2 pts per hour; add OT hours"
+          git push origin main
