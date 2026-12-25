@@ -1,6 +1,6 @@
 /* Thrive To Strive 95 — Metrics Vault, Inbox & QR, People, Hall of Fame */
 
-const METRIC_MINI = { ot: 'OT', ftw: 'FTW', mos: 'WO Sub', moc: 'MO Done', rzc: 'RZ' };
+const METRIC_MINI = { ot: 'OT', ftw: 'FTW', mos: 'WO Input', moc: 'WO Done', rzc: 'RZ' };
 
 function pagerHTML(page, totalPages, from, to, total, action) {
   return `<div class="pager">

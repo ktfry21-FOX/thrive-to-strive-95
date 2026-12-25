@@ -9,10 +9,10 @@ const TODAY_ISO = localISODate();
 const CATEGORY_ORDER = ['ot', 'ftw', 'mos', 'moc', 'rzc'];
 const CATEGORIES = {
   ot: {
-    id: 'ot', name: 'Overtime Hours', short: 'OT Hours', unit: 'hours', unitOne: 'hour', unitShort: 'hrs',
+    id: 'ot', name: 'Overtime / Doubletime', short: 'OT Hours', unit: 'hours', unitOne: 'hour', unitShort: 'hrs',
     step: 0.01, decimals: 2, defaultQty: 1,
     color: '#22e4ff', rgb: '34,228,255', icon: 'clock', weight: 18,
-    desc: 'Every overtime hour worked to protect the shift, cover gaps, and finish the job.'
+    desc: 'Every overtime or doubletime hour worked to protect the shift, cover gaps, and finish the job.'
   },
   ftw: {
     id: 'ftw', name: 'Flow-to-Work', short: 'FTW', unit: 'flows', unitOne: 'flow', unitShort: 'flows',
@@ -21,16 +21,16 @@ const CATEGORIES = {
     desc: 'Every time you flow to work and keep product moving from inbound to outbound without delay.'
   },
   mos: {
-    id: 'mos', name: 'Work Orders Submitted', short: 'WO Submitted', unit: 'orders', unitOne: 'order', unitShort: 'ord',
+    id: 'mos', name: 'Safety WO Input', short: 'WO Input', unit: 'orders', unitOne: 'order', unitShort: 'ord',
     step: 1, decimals: 0, defaultQty: 5,
     color: '#ff7a2f', rgb: '255,122,47', icon: 'clipboardPlus', weight: 18,
-    desc: 'Work orders raised for faults, wear, or preventive care. Each work order submitted earns points.'
+    desc: 'Safety work orders entered for faults, wear, or preventive care. Each safety WO input earns points.'
   },
   moc: {
-    id: 'moc', name: 'Maintenance Orders Completed', short: 'MO Completed', unit: 'orders', unitOne: 'order', unitShort: 'ord',
+    id: 'moc', name: 'Safety WO Completed', short: 'WO Completed', unit: 'orders', unitOne: 'order', unitShort: 'ord',
     step: 1, decimals: 0, defaultQty: 3,
     color: '#3f8cff', rgb: '63,140,255', icon: 'clipboardCheck', weight: 22,
-    desc: 'Maintenance orders closed out and equipment returned to service.'
+    desc: 'Safety work orders closed out and equipment returned to service. Each safety WO completed earns points.'
   },
   rzc: {
     id: 'rzc', name: 'RedZone Comments', short: 'RZ Comments', unit: 'comments', unitOne: 'comment', unitShort: 'cmts',
@@ -179,14 +179,14 @@ function currentMonthPeriodId() {
 /* Annual targets (in each metric's own unit) and points per unit.
    Both are editable in Data Vault → Category Values & Targets. */
 const DEFAULT_TARGETS = { ot: 880, ftw: 1200, mos: 2350, moc: 1300, rzc: 10200 };
-const DEFAULT_RATES = { ot: 2, ftw: 10, mos: 5, moc: 10, rzc: 1 };
+const DEFAULT_RATES = { ot: 2, ftw: 100, mos: 10, moc: 50, rzc: 10 };
 
 /* ---------- small utilities ---------- */
 function clamp(n, min, max) { return Math.min(max, Math.max(min, n)); }
 function sum(arr, pick) { return arr.reduce((a, x) => a + (pick ? pick(x) : x), 0); }
 
 /* Points per unit come from Store.state.settings.rates (defaults: overtime hour 2 ·
-   flow-to-work 10 · work order submitted 5 · maintenance order completed 10 · RedZone comment 1). */
+   flow-to-work 100 · safety WO input 10 · safety WO completed 50 · RedZone comment 10). */
 function getRate(categoryId) {
   if (!CATEGORIES[categoryId]) return 0;
   const rates = Store.state.settings && Store.state.settings.rates ? Store.state.settings.rates : null;
@@ -212,6 +212,7 @@ function rateHelp(categoryId) {
   const rate = getRate(categoryId);
   const pts = rate === 1 ? '1 Strive Point' : rateNum(rate) + ' Strive Points';
   if (categoryId === 'rzc') return `Each RedZone comment adds ${pts}.`;
+  if (categoryId === 'ot') return `Each ${cat.unitOne} adds ${pts}. Points round to the nearest whole point.`;
   return `Each ${cat.unitOne} adds ${pts}.`;
 }
 function countLabel(categoryId) {

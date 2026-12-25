@@ -42,13 +42,13 @@ No build step, no framework. Fonts, icons, and artwork are local files. The trac
 
 | Category | Unit | Rule | Default value |
 | --- | --- | --- | --- |
-| Overtime Hours | hours | Each hour of overtime worked | 2 pts per hour |
-| Flow-to-Work | flows | Each time you flow to work | 10 pts per flow |
-| Work Orders Submitted | orders | Each work order submitted | 5 pts per order |
-| Maintenance Orders Completed | orders | Each completed maintenance order | 10 pts per order |
-| RedZone Comments | comments | Each comment | 1 pt per comment (100 comments = 100 pts) |
+| Overtime / Doubletime | hours | Each overtime or doubletime hour worked | 2 pts per hour, rounded to the nearest whole point |
+| Flow-to-Work | flows | Each time you flow to work | 100 pts per flow |
+| Safety WO Input | orders | Each safety work order input | 10 pts per order |
+| Safety WO Completed | orders | Each completed safety work order | 50 pts per order |
+| RedZone Comments | comments | Each comment | 10 pts per comment (100 comments = 1,000 pts) |
 
-Only **approved** wins count toward points, rankings, targets, and honors. Wins I log by hand count as soon as I save them; QR submissions wait in my inbox as pending wins. Category values and annual targets (`ot 880, ftw 1200, mos 2350, moc 1300, rzc 10200` by default) are editable in Data Vault → Category Values & Targets. Overtime uses hours (up to two decimals). The other four categories use whole numbers.
+Only **approved** wins count toward points, rankings, targets, and honors. Wins I log by hand count as soon as I save them; QR submissions wait in my inbox as pending wins. Category values (`ot 2, ftw 100, mos 10, moc 50, rzc 10` by default) and annual targets (`ot 880, ftw 1200, mos 2350, moc 1300, rzc 10200` by default) are editable in Data Vault → Category Values & Targets. Overtime and doubletime use hours (up to two decimals) and round to the nearest whole point. The other four categories use whole numbers.
 
 ## QR code
 
@@ -81,7 +81,7 @@ Designations are exactly **Technician**, **Tech Specialist**, **Team Lead**, and
 - `manifest.webmanifest` + `sw.js` make the app installable. Use **Add to Home Screen** in the sidebar:
   - Android / Chrome / Edge: the browser install prompt opens when available; otherwise use the browser menu and choose **Install app** or **Add to Home screen**.
   - iPhone / iPad: tap **Share**, then **Add to Home Screen**.
-- `sw.js` caches the app shell (`tts95-shell-v22`). It serves fresh files when online and falls back to the cache when offline. Tracker data and sign-in need a connection to Supabase.
+- `sw.js` caches the app shell (`tts95-shell-v25`). It serves fresh files when online and falls back to the cache when offline. Tracker data and sign-in need a connection to Supabase.
 
 ## Run locally
 
