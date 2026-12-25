@@ -31,7 +31,7 @@ const NAV_GROUPS = [
       { id: 'command', label: 'My Tracker', desc: 'My wins & progress', href: 'index.html', icon: 'grid' },
       { id: 'leaderboard', label: 'Leaderboard', desc: 'People compared', href: 'leaderboard.html', icon: 'trophy' },
       { id: 'shifts', label: 'Shift Arena', desc: 'Shifts compared', href: 'shifts.html', icon: 'zap' },
-      { id: 'metrics', label: 'Metrics Vault', desc: 'Five things I track', href: 'metrics.html', icon: 'activity' }
+      { id: 'metrics', label: 'Metrics Vault', desc: 'Six things I track', href: 'metrics.html', icon: 'activity' }
     ]
   },
   {
@@ -586,8 +586,8 @@ function buildShiftColumns(items, opts) {
 }
 
 /**
- * Neon radar chart for shift vs shift across all five metrics.
- * items: [{ short, label, color, points, values: { ot, ftw, mos, moc, rzc } }]
+ * Neon radar chart for shift vs shift across all six metrics.
+ * items: [{ short, label, color, points, values: { ot, ftw, mos, moc, rzc, ctp } }]
  * Each spoke scales to the leading shift on that metric, so every crew's strongest categories stand out.
  */
 function buildRadar(items, opts) {
@@ -1203,7 +1203,7 @@ function printQrPoster() {
       <li><b>STEP 2</b>Enter your name and shift.</li>
       <li><b>STEP 3</b>Pick what you finished and send it.</li>
     </ol>
-    <div class="cats">Overtime / Doubletime · Flow-to-Work · Safety WO Input · Safety WO Completed · RedZone Comments</div>
+    <div class="cats">Overtime / Doubletime · Flow-to-Work · Safety WO Input · Safety WO Completed · RedZone Comments · Call to Play</div>
     <div class="url">${esc(QR_TARGET)}</div>
     <div class="foot">My tracker · ${esc(seasonRangeLabel())}</div>
   </div></body></html>`);

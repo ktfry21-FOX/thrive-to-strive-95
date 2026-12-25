@@ -1,6 +1,6 @@
 /* Thrive To Strive 95 — Metrics Vault, Inbox & QR, People, Hall of Fame */
 
-const METRIC_MINI = { ot: 'OT', ftw: 'FTW', mos: 'WO Input', moc: 'WO Done', rzc: 'RZ' };
+const METRIC_MINI = { ot: 'OT', ftw: 'FTW', mos: 'WO Input', moc: 'WO Done', rzc: 'RZ', ctp: 'Calls' };
 
 function pagerHTML(page, totalPages, from, to, total, action) {
   return `<div class="pager">
@@ -38,7 +38,7 @@ TTS.pages.metrics = function renderMetrics() {
   const series = monthlySeries({ category: metricId, shift: scope.shift, role: scope.role });
 
   const hero = pageHero({
-    eyebrow: `METRICS VAULT // FIVE WAYS TO WIN // ${esc(period.label.toUpperCase())}`,
+    eyebrow: `METRICS VAULT // SIX WAYS TO WIN // ${esc(period.label.toUpperCase())}`,
     tone: cat.id === 'moc' ? 'lime' : cat.id === 'rzc' ? 'pink' : 'cyan',
     title: 'Metrics Vault',
     desc: 'Go deep on any one category: totals, targets, monthly momentum, top contributors, and the full win ledger. Every number comes from approved wins in the current filters. Points use my current category values.',
@@ -540,7 +540,7 @@ TTS.pages.awards = function renderAwards() {
 
   /* Metric champions */
   const metricChampions = `<section class="honor-section">
-    ${sectionHead('FIVE CROWNS', 'Category Champions', `<span class="head-hint">${icon('target')}${esc(period.label)} leaders by raw approved output</span>`)}
+    ${sectionHead('SIX CROWNS', 'Category Champions', `<span class="head-hint">${icon('target')}${esc(period.label)} leaders by raw approved output</span>`)}
     <div class="honor-metric-grid">
       ${CATEGORY_ORDER.map(id => {
         const c = CATEGORIES[id];

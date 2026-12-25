@@ -113,7 +113,7 @@ th.col-metric.is-sel { color: var(--gold) !important; }
 .month-total td strong { color: #fff; font-family: var(--font-display); font-size: 12.5px; letter-spacing: 0.04em; }
 .month-total .col-metric { color: var(--text-2); }
 .month-total .td-points strong { font-size: 14.5px; }
-.formula-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.formula-strip { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
 .formula-item { display: flex; align-items: center; gap: 9px; padding: 10px 12px; border-radius: 13px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.022); min-width: 0; }
 .formula-item__ico { width: 32px; height: 32px; flex: none; border-radius: 9px; display: grid; place-items: center; background: rgba(var(--c-rgb), 0.11); border: 1px solid rgba(var(--c-rgb), 0.24); color: var(--c); }
 .formula-item__ico .icon { width: 15px; height: 15px; }

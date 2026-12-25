@@ -27,7 +27,7 @@ function chartCardHTML(cfg) {
   const highlightNote = `${esc(period.kind === 'month' ? period.label : period.short)} is highlighted; other months are shown for context.`;
   const meta = cfg.meta || (cat
     ? `Monthly approved ${esc(cat.name)} (${esc(unit)}). ${dimmed ? highlightNote : windowNote}`
-    : `Monthly Strive Points across all five metrics. ${dimmed ? highlightNote : windowNote}`);
+    : `Monthly Strive Points across all six metrics. ${dimmed ? highlightNote : windowNote}`);
   const right = cfg.right || `<span class="chart-pill"${cat ? ` style="--c:${cat.color};--c-rgb:${cat.rgb}"` : ''}>${icon(cat ? cat.icon : 'sparkles')}${cat ? esc(cat.short) : 'Strive Points'}</span>`;
   return `<section class="panel chart-panel">
     ${sectionHead(cfg.kicker || 'SEASON MOMENTUM', cfg.title || 'Momentum Curve', right)}
@@ -47,7 +47,7 @@ function chartCardHTML(cfg) {
 /* ============================================================
    MY TRACKER (HOME)
    ============================================================ */
-const CHAMP_METRIC_SHORT = { ot: 'OT Hours', ftw: 'FTW', mos: 'WO Input', moc: 'WO Done', rzc: 'RZ' };
+const CHAMP_METRIC_SHORT = { ot: 'OT Hours', ftw: 'FTW', mos: 'WO Input', moc: 'WO Done', rzc: 'RZ', ctp: 'Calls' };
 TTS.pages.command = function renderCommand() {
   const scope = getScope();
   const period = PERIODS[scope.period];
@@ -78,7 +78,7 @@ TTS.pages.command = function renderCommand() {
         <span class="hero-chip">EST. 1995</span>
       </div>
       <h1 class="hero__title">Track every win.<br><span class="gold-text">Strive for my score.</span></h1>
-      <p class="hero__desc">This is my tracker for Building 1195. I log wins here, and anyone on the floor can send theirs in with the QR code. Every win I approve adds Strive Points using my category values: overtime and doubletime hours, flow-to-work, safety WO input, safety WO completed, and RedZone comments. I can view the full season or track any single month.</p>
+      <p class="hero__desc">This is my tracker for Building 1195. I log wins here, and anyone on the floor can send theirs in with the QR code. Every win I approve adds Strive Points using my category values: overtime and doubletime hours, flow-to-work, safety WO input, safety WO completed, RedZone comments, and Call to Play. I can view the full season or track any single month.</p>
       <div class="hero__actions">
         <button type="button" class="btn btn--gold" data-action="open-win">${icon('bolt')}<span>Log a Win</span></button>
         <a class="btn btn--ghost" href="review.html#qr">${icon('inbox')}<span>QR &amp; Inbox</span></a>
@@ -210,7 +210,7 @@ TTS.pages.command = function renderCommand() {
     <div class="shift-battle-total"><span>Combined shift output</span><strong>${cat ? fmtValue(cat.id, shifts.reduce((a, s) => a + s.metrics[cat.id].value, 0)) + ' ' + esc(cat.unit) : fmtInt(shifts.reduce((a, s) => a + s.points, 0)) + ' pts'}</strong></div>
   </section>`;
 
-  /* Month by Month tracker (all five categories, follows shift and designation filters) */
+  /* Month by Month tracker (all six categories, follows shift and designation filters) */
   const curMonthKey = currentMonthPeriodId();
   const monthSeries = monthlySeries({ category: 'all', shift: scope.shift, role: scope.role });
   const monthTotals = { wins: sum(monthSeries, r => r.wins), points: sum(monthSeries, r => r.points), metrics: {} };
@@ -227,7 +227,7 @@ TTS.pages.command = function renderCommand() {
   const outsideInView = scope.period === 'all'
     ? winScope({ period: 'all', category: 'all', shift: scope.shift, role: scope.role }, { status: 'approved' }).filter(w => !inPeriod(w.date, 'ytd')).length
     : 0;
-  const monthMetaText = `Approved wins grouped by month${monthScopeText} · ${esc(seasonRangeLabel())}${scope.category !== 'all' ? ' · all five categories (Category only highlights a column)' : ''}. Click a month to track it on every board. Points use my current values.${period.kind === 'month' ? ' Showing <strong>' + esc(period.label) + '</strong> on the boards.' : ''}${outsideInView ? ` All Time also counts ${outsideInView} approved win${outsideInView === 1 ? '' : 's'} dated outside this window.` : ''}${windowEnded ? ` <span class="month-ended">The window ended ${esc(fmtDate(PERIODS.ytd.end))}. <a href="data.html#period">Add the next month</a> in Data Vault to keep tracking.</span>` : ''}`;
+  const monthMetaText = `Approved wins grouped by month${monthScopeText} · ${esc(seasonRangeLabel())}${scope.category !== 'all' ? ' · all six categories (Category only highlights a column)' : ''}. Click a month to track it on every board. Points use my current values.${period.kind === 'month' ? ' Showing <strong>' + esc(period.label) + '</strong> on the boards.' : ''}${outsideInView ? ` All Time also counts ${outsideInView} approved win${outsideInView === 1 ? '' : 's'} dated outside this window.` : ''}${windowEnded ? ` <span class="month-ended">The window ended ${esc(fmtDate(PERIODS.ytd.end))}. <a href="data.html#period">Add the next month</a> in Data Vault to keep tracking.</span>` : ''}`;
   const jumpPeriod = curMonthKey ? (scope.period === curMonthKey ? 'ytd' : curMonthKey) : (scope.period === 'ytd' ? '' : 'ytd');
   const jumpLabel = jumpPeriod && jumpPeriod === curMonthKey ? 'This month' : 'Full season';
   const monthRowsHTML = monthSeries.map(r => {
@@ -443,7 +443,7 @@ TTS.pages.leaderboard = function renderLeaderboard() {
     eyebrow: `HALL OF EXCELLENCE // ${esc(period.label.toUpperCase())}`,
     tone: 'gold',
     title: 'Leaderboard',
-    desc: `Every approved win, ranked. ${cat ? 'Ordered by <strong>' + esc(cat.name) + '</strong> for this view.' : 'Ordered by <strong>Strive Points</strong> across all five categories.'} Use the filter deck to slice by month or season range, shift, designation, or category.`,
+    desc: `Every approved win, ranked. ${cat ? 'Ordered by <strong>' + esc(cat.name) + '</strong> for this view.' : 'Ordered by <strong>Strive Points</strong> across all six categories.'} Use the filter deck to slice by month or season range, shift, designation, or category.`,
     actions: `<a class="btn btn--ghost" href="guide.html#scoring">${icon('bookOpen')}<span>Scoring rules</span></a><button type="button" class="btn btn--gold" data-action="open-win">${icon('plus')}<span>Log a Win</span></button>`
   });
 
@@ -593,20 +593,20 @@ TTS.pages.shifts = function renderShifts() {
   const showdownItems = shifts.map(s => ({ short: s.short, label: s.label, color: s.color, value: s.score, points: s.points }));
   const showdown = `<section class="panel shift-showdown-panel">
     ${sectionHead('SHIFT VS SHIFT', cat ? 'The Big Board · ' + esc(cat.short) : 'The Big Board', `<span class="chart-pill"${cat ? ` style="--c:${cat.color};--c-rgb:${cat.rgb}"` : ''}>${icon(cat ? cat.icon : 'sparkles')}${cat ? esc(cat.name) : 'Strive Points'}</span>`)}
-    <p class="chart-meta">${cat ? 'Approved ' + esc(cat.name) + ' (' + esc(cat.unit) + ') per shift. The tallest bar wins this category.' : 'Approved Strive Points per shift. Each bar sums all five categories.'} ${esc(period.label)} · all four shifts.</p>
+    <p class="chart-meta">${cat ? 'Approved ' + esc(cat.name) + ' (' + esc(cat.unit) + ') per shift. The tallest bar wins this category.' : 'Approved Strive Points per shift. Each bar sums all six categories.'} ${esc(period.label)} · all four shifts.</p>
     ${buildShiftColumns(showdownItems, { mode: cat ? 'value' : 'points', catId: cat ? cat.id : 'all', unit: cat ? cat.unit : 'pts', unitShort: cat ? cat.unitShort : 'pts', aria: (cat ? cat.name : 'Strive Points') + ' by shift' })}
   </section>`;
 
-  /* Five-axis neon radar: one closed shape per shift across all five metrics */
+  /* Six-axis neon radar: one closed shape per shift across all six metrics */
   const radarItems = allShifts.map(s => ({
     short: s.short, label: s.label, color: s.color, points: s.points,
     values: Object.fromEntries(CATEGORY_ORDER.map(id => [id, s.metrics[id].value]))
   }));
   const radarPanel = `<section class="panel shift-radar-panel">
-    ${sectionHead('FIVE-AXIS SCAN', 'Shift Radar', `<span class="chart-pill" style="--c:#22e4ff;--c-rgb:34,228,255">${icon('target')}All five metrics</span>`)}
+    ${sectionHead('SIX-AXIS SCAN', 'Shift Radar', `<span class="chart-pill" style="--c:#22e4ff;--c-rgb:34,228,255">${icon('target')}All six metrics</span>`)}
     <p class="chart-meta">Each spoke is scaled to the leading crew on that metric, so the widest shape owns the most categories. Raw leader value sits on each axis. All four shifts · ${esc(period.label)}.</p>
     <div class="radar-layout">
-      ${buildRadar(radarItems, { aria: 'Radar chart comparing four shifts across five metrics' })}
+      ${buildRadar(radarItems, { aria: 'Radar chart comparing four shifts across six metrics' })}
       <div class="radar-readout">
         ${CATEGORY_ORDER.map(id => {
           const c = CATEGORIES[id];
@@ -621,7 +621,7 @@ TTS.pages.shifts = function renderShifts() {
     </div>
   </section>`;
 
-  /* Every metric, every shift: five head-to-head bar groups */
+  /* Every metric, every shift: six head-to-head bar groups */
   const metricShift = `<section class="metric-shift-section">
     ${sectionHead('EVERY METRIC, EVERY SHIFT', 'Shift vs Shift · Metric by Metric', `<span class="head-hint">${icon('barChart')}Best shift in each metric gets the crown</span>`)}
     <div class="ms-grid">
@@ -652,7 +652,7 @@ TTS.pages.shifts = function renderShifts() {
     </div>
   </section>`;
 
-  /* Head-to-head matrix (always all five metrics for context) */
+  /* Head-to-head matrix (always all six metrics for context) */
   const matrixRows = [];
   matrixRows.push({
     key: 'wins', label: 'Approved Wins', icon: 'checkCircle', selected: false,
@@ -686,7 +686,7 @@ TTS.pages.shifts = function renderShifts() {
         <tbody>${matrixHTMLRows}</tbody>
       </table>
     </div>
-    <p class="matrix-note">${icon('info')} The matrix shows all five metrics for context. The cards above follow the metric filter in the Filter Deck.</p>
+    <p class="matrix-note">${icon('info')} The matrix shows all six metrics for context. The cards above follow the metric filter in the Filter Deck.</p>
   </section>`;
 
   /* Insight cards */

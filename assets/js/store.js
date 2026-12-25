@@ -6,7 +6,7 @@ function localISODate(d) {
 }
 const TODAY_ISO = localISODate();
 
-const CATEGORY_ORDER = ['ot', 'ftw', 'mos', 'moc', 'rzc'];
+const CATEGORY_ORDER = ['ot', 'ftw', 'mos', 'moc', 'rzc', 'ctp'];
 const CATEGORIES = {
   ot: {
     id: 'ot', name: 'Overtime / Doubletime', short: 'OT Hours', unit: 'hours', unitOne: 'hour', unitShort: 'hrs',
@@ -37,6 +37,12 @@ const CATEGORIES = {
     step: 1, decimals: 0, defaultQty: 100,
     color: '#dbe7f5', rgb: '219,231,245', icon: 'message', weight: 18,
     desc: 'Coaching, recognition, and safety notes logged in RedZone. Every comment earns points.'
+  },
+  ctp: {
+    id: 'ctp', name: 'Call to Play', short: 'Call to Play', unit: 'calls', unitOne: 'call', unitShort: 'calls',
+    step: 1, decimals: 0, defaultQty: 1,
+    color: '#c084fc', rgb: '192,132,252', icon: 'radio', weight: 18,
+    desc: 'Calls to Play for Team Leads: each time a Team Lead calls the play to keep the crew moving. Every call earns points.'
   }
 };
 
@@ -178,15 +184,16 @@ function currentMonthPeriodId() {
 
 /* Annual targets (in each metric's own unit) and points per unit.
    Both are editable in Data Vault → Category Values & Targets. */
-const DEFAULT_TARGETS = { ot: 880, ftw: 1200, mos: 2350, moc: 1300, rzc: 10200 };
-const DEFAULT_RATES = { ot: 2, ftw: 100, mos: 10, moc: 50, rzc: 10 };
+const DEFAULT_TARGETS = { ot: 880, ftw: 1200, mos: 2350, moc: 1300, rzc: 10200, ctp: 240 };
+const DEFAULT_RATES = { ot: 2, ftw: 100, mos: 10, moc: 50, rzc: 10, ctp: 20 };
 
 /* ---------- small utilities ---------- */
 function clamp(n, min, max) { return Math.min(max, Math.max(min, n)); }
 function sum(arr, pick) { return arr.reduce((a, x) => a + (pick ? pick(x) : x), 0); }
 
 /* Points per unit come from Store.state.settings.rates (defaults: overtime hour 2 ·
-   flow-to-work 100 · safety WO input 10 · safety WO completed 50 · RedZone comment 10). */
+   flow-to-work 100 · safety WO input 10 · safety WO completed 50 · RedZone comment 10 ·
+   Call to Play 20). */
 function getRate(categoryId) {
   if (!CATEGORIES[categoryId]) return 0;
   const rates = Store.state.settings && Store.state.settings.rates ? Store.state.settings.rates : null;

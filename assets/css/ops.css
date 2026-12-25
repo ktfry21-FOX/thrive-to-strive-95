@@ -44,7 +44,7 @@
 .crew-card__stats small { font-family: var(--font-display); font-size: 8px; font-weight: 600; letter-spacing: 0.11em; text-transform: uppercase; color: var(--dim); white-space: nowrap; }
 .crew-card__stats b { font-family: var(--font-display); font-size: 17px; font-weight: 700; color: #fff; line-height: 1.15; white-space: nowrap; }
 .crew-card__stats > span:last-child b { font-size: 12.5px; color: var(--gold-2); }
-.crew-card__metrics { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
+.crew-card__metrics { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; }
 .crew-metric { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 2px; border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.045); background: rgba(255, 255, 255, 0.022); text-align: center; min-width: 0; }
 .crew-metric i { color: var(--c); display: grid; place-items: center; }
 .crew-metric i .icon { width: 13px; height: 13px; }
@@ -90,7 +90,7 @@
 .honor-champion__score strong { font-family: var(--font-brand); font-weight: 800; font-size: clamp(36px, 3.4vw, 44px); line-height: 1; letter-spacing: -0.02em; color: var(--gold-2); text-shadow: 0 0 30px rgba(255,179,31, 0.3); }
 .honor-champion__score > span { font-family: var(--font-display); font-size: 10px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); }
 .honor-champion__score small { margin-left: auto; padding: 4px 9px; border-radius: 999px; border: 1px solid rgba(255,179,31, 0.22); background: rgba(255,179,31, 0.08); font-size: 10.5px; color: var(--text-2); white-space: nowrap; }
-.honor-metrics { position: relative; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; margin-bottom: 16px; }
+.honor-metrics { position: relative; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 7px; margin-bottom: 16px; }
 .honor-metric-chip { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 8px 8px 7px; border-radius: 11px; border: 1px solid rgba(var(--c-rgb), 0.2); background: rgba(var(--c-rgb), 0.06); }
 .honor-metric-chip > i { color: var(--c); display: inline-flex; }
 .honor-metric-chip > i .icon { width: 14px; height: 14px; }
@@ -122,10 +122,9 @@ button.honor-podium-row:hover { border-color: rgba(255, 255, 255, 0.15); backgro
 
 .honor-section { display: flex; flex-direction: column; gap: 1px; }
 .honor-section .section-head { margin-bottom: 11px; }
-.honor-metric-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 13px; }
+.honor-metric-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 13px; }
 .honor-metric { overflow: hidden; display: flex; flex-direction: column; gap: 9px; min-height: 212px; padding: 15px; border-color: rgba(var(--c-rgb), 0.2); background: linear-gradient(160deg, rgba(var(--c-rgb), 0.075), rgba(8,17,30, 0.95) 42%); }
 .honor-metric::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: linear-gradient(90deg, transparent, var(--c), transparent); opacity: 0.75; }
-.honor-metric-grid > .honor-metric:last-child { grid-column: span 2; }
 .honor-metric__head { display: flex; align-items: flex-start; gap: 8px; }
 .honor-metric__ico { width: 34px; height: 34px; flex: none; border-radius: 10px; display: grid; place-items: center; background: rgba(var(--c-rgb), 0.12); border: 1px solid rgba(var(--c-rgb), 0.28); color: var(--c); }
 .honor-metric__ico .icon { width: 16px; height: 16px; }

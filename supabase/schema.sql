@@ -126,7 +126,7 @@ create policy "public sends wins" on public.tts95_submissions
     and char_length(name) <= 60
     and char_length(btrim(name)) between 1 and 60
     and shift between 1 and 4
-    and category_id in ('ot', 'ftw', 'mos', 'moc', 'rzc')
+    and category_id in ('ot', 'ftw', 'mos', 'moc', 'rzc', 'ctp')
     and qty between 1 and 100000
     and char_length(coalesce(note, '')) <= 240
   );

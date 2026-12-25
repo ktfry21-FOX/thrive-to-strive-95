@@ -1,6 +1,6 @@
 # Thrive To Strive 95
 
-**Building 1195 · Est. 1995 · Four shifts · Five categories · One neon standard.**
+**Building 1195 · Est. 1995 · Four shifts · Six categories · One neon standard.**
 
 My personal tracker for Building 1195, as an installable PWA with a Supabase backend. I log wins myself, anyone on the floor can send wins in through a QR code (no login), and I approve what counts. The app turns approved wins into Strive Points, neon charts, and comparisons. The lion mascot crest is the brand mark, hero artwork, and home-screen app icon.
 
@@ -8,7 +8,7 @@ No build step, no framework. Fonts, icons, and artwork are local files. The trac
 
 ## What is in the tracker
 
-- **My Tracker (home):** first-person dashboard with quick-log chips for all five categories, KPI cards (Strive Points, Counted Wins, People Tracked, My Inbox), Season Target Rings, Momentum Curve, Shift Battle, Shift Showdown, People preview, Inbox preview, a QR intake strip, and Recent Activity.
+- **My Tracker (home):** first-person dashboard with quick-log chips for all six categories, KPI cards (Strive Points, Counted Wins, People Tracked, My Inbox), Season Target Rings, Momentum Curve, Shift Battle, Shift Showdown, People preview, Inbox preview, a QR intake strip, and Recent Activity.
 - **Inbox & QR:** share the QR code (copy link, download PNG, print a poster), tap **Check for new**, then **Approve** or **Return** each win. QR wins carry a **via QR** tag.
 - **QR intake:** the code opens `submit.html`. Anyone can enter a name, pick a shift, choose one or more categories with quantities, add a note, and send. No login. Each send becomes a pending win for my call. An unknown name joins People as a Technician on the submitted shift.
 - **Category Values & Targets:** in **Data Vault → Category Values & Targets** I set points per unit (1–1000, whole numbers) and the annual target for each category. Every saved win recalculates at once, and every board, ring, and target bar updates. Defaults are one click away.
@@ -34,7 +34,7 @@ No build step, no framework. Fonts, icons, and artwork are local files. The trac
 - `tts95_state`, `tts95_snapshots`, and `tts95_submissions` (master policies): Row Level Security uses `public.tts95_is_master()`, which checks the JWT email against `tts95_masters`. Only master users read or write tracker rows; any other signed-in account sees no rows and cannot write. `anon` has no privileges (401).
 - `tts95_masters`: a signed-in account can read only its own row; master users read the full list, add `master` rows, and remove non-owner rows (never the owner, never themselves).
 - `supabase/functions/tts95-admin`: only a signed-in master user can call it. It sends a sign-in link to an email already on the master list; the service role key stays in the function environment and never reaches the browser.
-- `tts95_submissions` (QR intake): `anon` may **insert only** the columns `name, shift, category_id, qty, note`. RLS checks `status = 'new'`, name 1–60 characters, shift 1–4, category in `ot, ftw, mos, moc, rzc`, qty 1–100000, note ≤ 240 characters. Anonymous visitors cannot read, change, or delete rows, and cannot set the date, id, or status. Master users can read `status = 'new'` rows and mark them `imported`. There is no delete grant.
+- `tts95_submissions` (QR intake): `anon` may **insert only** the columns `name, shift, category_id, qty, note`. RLS checks `status = 'new'`, name 1–60 characters, shift 1–4, category in `ot, ftw, mos, moc, rzc, ctp`, qty 1–100000, note ≤ 240 characters. Anonymous visitors cannot read, change, or delete rows, and cannot set the date, id, or status. Master users can read `status = 'new'` rows and mark them `imported`. There is no delete grant.
 - The public page computes nothing secret. Points are calculated in my tracker when I import a submission, using my current category values.
 - The publishable key (`sb_publishable_…`) in `assets/js/config.js` is public by design. Never put a `service_role` or secret key in the app.
 
@@ -47,8 +47,9 @@ No build step, no framework. Fonts, icons, and artwork are local files. The trac
 | Safety WO Input | orders | Each safety work order input | 10 pts per order |
 | Safety WO Completed | orders | Each completed safety work order | 50 pts per order |
 | RedZone Comments | comments | Each comment | 10 pts per comment (100 comments = 1,000 pts) |
+| Call to Play | calls | Each call to play (Team Leads) | 20 pts per call |
 
-Only **approved** wins count toward points, rankings, targets, and honors. Wins I log by hand count as soon as I save them; QR submissions wait in my inbox as pending wins. Category values (`ot 2, ftw 100, mos 10, moc 50, rzc 10` by default) and annual targets (`ot 880, ftw 1200, mos 2350, moc 1300, rzc 10200` by default) are editable in Data Vault → Category Values & Targets. Overtime and doubletime use hours (up to two decimals) and round to the nearest whole point. The other four categories use whole numbers.
+Only **approved** wins count toward points, rankings, targets, and honors. Wins I log by hand count as soon as I save them; QR submissions wait in my inbox as pending wins. Category values (`ot 2, ftw 100, mos 10, moc 50, rzc 10, ctp 20` by default) and annual targets (`ot 880, ftw 1200, mos 2350, moc 1300, rzc 10200, ctp 240` by default) are editable in Data Vault → Category Values & Targets. Overtime and doubletime use hours (up to two decimals) and round to the nearest whole point. The other five categories use whole numbers.
 
 ## QR code
 
@@ -81,7 +82,7 @@ Designations are exactly **Technician**, **Tech Specialist**, **Team Lead**, and
 - `manifest.webmanifest` + `sw.js` make the app installable. Use **Add to Home Screen** in the sidebar:
   - Android / Chrome / Edge: the browser install prompt opens when available; otherwise use the browser menu and choose **Install app** or **Add to Home screen**.
   - iPhone / iPad: tap **Share**, then **Add to Home Screen**.
-- `sw.js` caches the app shell (`tts95-shell-v25`). It serves fresh files when online and falls back to the cache when offline. Tracker data and sign-in need a connection to Supabase.
+- `sw.js` caches the app shell (`tts95-shell-v26`). It serves fresh files when online and falls back to the cache when offline. Tracker data and sign-in need a connection to Supabase.
 
 ## Run locally
 

@@ -1,5 +1,5 @@
 /* THRIVE TO STRIVE 95 — Metrics Vault & Review Queue */
-.vault-tabs { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+.vault-tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; }
 .vault-tab {
   display: flex; align-items: center; gap: 9px; min-width: 0; padding: 10px 11px; text-align: left;
   border-radius: 13px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.024); color: var(--text-2);

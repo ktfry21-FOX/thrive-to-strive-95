@@ -12,7 +12,6 @@
 
 @media (max-width: 1180px) {
   .metric-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .metric-grid > .metric-card:last-child { grid-column: span 2; }
 }
 
 @media (max-width: 1120px) {
@@ -113,7 +112,6 @@
   .kpi-card__foot { flex-wrap: wrap; gap: 6px 8px; }
   .kpi-card__foot > span:first-child { max-width: none; }
   .metric-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
-  .metric-grid > .metric-card:last-child { grid-column: 1 / -1; min-height: 0; }
   .metric-card { min-height: 164px; padding: 13px 13px 11px; }
   .metric-card__name { min-height: 0; }
   .chart-wrap { overflow-x: auto; overflow-y: hidden; align-items: stretch; padding-bottom: 4px; }
@@ -148,7 +146,6 @@
   .lb-points { font-size: 14px; }
   .lb-person strong { font-size: 12px; }
   .metric-card__value { font-size: 24px; }
-  .honor-metric-grid > .honor-metric:last-child { grid-column: auto; }
   .vault-hero { padding: 17px 15px 14px; }
   .vault-hero__head { flex-wrap: wrap; }
   .vault-hero__title h2 { font-size: 23px; }

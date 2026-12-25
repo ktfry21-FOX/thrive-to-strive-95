@@ -1,7 +1,7 @@
 {
   "name": "Thrive To Strive 95",
   "short_name": "Thrive 95",
-  "description": "My Building 1195 tracker: log wins, track any month, share the QR intake, and compare four shifts and five categories.",
+  "description": "My Building 1195 tracker: log wins, track any month, share the QR intake, and compare four shifts and six categories.",
   "id": "./",
   "start_url": "./index.html",
   "scope": "./",

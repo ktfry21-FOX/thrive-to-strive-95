@@ -197,7 +197,6 @@ body { font-size: 14.5px; }
   background: linear-gradient(160deg, rgba(var(--c-rgb), 0.1), rgba(6, 15, 26, 0.96) 46%);
   transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
 }
-.ms-card:nth-child(4), .ms-card:nth-child(5) { grid-column: span 3; }
 .ms-card::before {
   content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; pointer-events: none;
   background: linear-gradient(90deg, transparent, var(--c) 30%, var(--c) 70%, transparent);
@@ -256,8 +255,7 @@ body { font-size: 14.5px; }
 /* ---------- responsive ---------- */
 @media (max-width: 1280px) {
   .ms-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ms-card, .ms-card:nth-child(4) { grid-column: auto; }
-  .ms-card:nth-child(5) { grid-column: span 2; }
+  .ms-card { grid-column: auto; }
   .hero__title { font-size: clamp(36px, 4.4vw, 54px); }
   .hero { grid-template-columns: minmax(0, 1fr) minmax(280px, 0.78fr); }
   .hero__mascot { width: min(100%, 360px); }
@@ -276,7 +274,7 @@ body { font-size: 14.5px; }
 @media (max-width: 760px) {
   .main { padding: 16px 13px 42px; }
   .ms-grid { grid-template-columns: 1fr; gap: 12px; }
-  .ms-card, .ms-card:nth-child(4), .ms-card:nth-child(5) { grid-column: auto; }
+  .ms-card { grid-column: auto; }
   .hero { padding: 22px 17px; gap: 18px; }
   .hero__title { font-size: 34px; }
   .hero__visual { flex-direction: column; align-items: center; }
@@ -474,7 +472,7 @@ body.auth-pending .app-shell { visibility: hidden; }
   content: ""; position: absolute; left: 18px; right: 18px; top: 0; height: 2px; pointer-events: none; opacity: 0.85;
   background: linear-gradient(90deg, transparent, var(--neon) 22%, var(--cyan) 58%, var(--violet) 84%, transparent);
 }
-.ring-gauges { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+.ring-gauges { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
 .ring-gauge {
   display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 13px 10px 12px; border-radius: 15px;
   border: 1px solid rgba(var(--c-rgb), 0.22);
